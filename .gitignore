@@ -1,0 +1,7 @@
+bin/
+obj/
+.dev/
+dist/
+*.env
+!.env.example
+!dev/mediaquery.env

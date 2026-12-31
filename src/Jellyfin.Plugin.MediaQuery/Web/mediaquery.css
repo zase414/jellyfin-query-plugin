@@ -1,0 +1,291 @@
+/*
+ * Media Query – styles. The markup reuses the web client's own classes (formDialog, searchFields,
+ * card, listItem, actionSheet, ...); this file only fills gaps and adds the few new bits,
+ * always through the theme's CSS variables (--jf-palette-*) so every theme stays consistent.
+ */
+
+/* ---------- library header button */
+.mqLibraryButton-modern {
+    margin-left: 8px !important;
+    white-space: nowrap;
+}
+
+.mqLibraryButton-modern .mqButtonIcon {
+    font-size: 20px;
+    line-height: 1;
+}
+
+.mqLibraryButton-modern > .mqButtonIcon {
+    font-size: 24px;
+}
+
+.mqLibraryButton:focus-visible {
+    outline: 2px solid var(--jf-palette-secondary-main, var(--jf-palette-primary-main, #00a4dc));
+    outline-offset: 2px;
+}
+
+/* ---------- dialog */
+.mqDialog .mqContent {
+    padding-top: 0.5em;
+}
+
+.mqDialog .mqSearchFields {
+    /* the web client limits <form> width; this one spans the dialog and centers its inner row */
+    max-width: none;
+    margin: 0;
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    padding-top: 1em;
+    padding-bottom: 1em;
+    background: var(--jf-palette-background-default, #101010);
+}
+
+.mqDialog .mqSearchFieldsInner {
+    max-width: 60em;
+    margin: 0 auto;
+}
+
+.mqDialog .searchfields-icon {
+    margin-bottom: 0.1em;
+    margin-right: 0.25em;
+    font-size: 2em;
+    align-self: center;
+}
+
+.mqDialog .mqInputContainer {
+    position: relative;
+    margin-bottom: 0 !important;
+}
+
+.mqDialog .mqSearchInput::-webkit-search-cancel-button {
+    filter: grayscale(1) brightness(2);
+    cursor: pointer;
+}
+
+/* Indeterminate progress line under the search field (like MUI LinearProgress). */
+.mqProgress {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 2px;
+    overflow: hidden;
+    opacity: 0;
+    transition: opacity 0.2s;
+    border-radius: 0 0 0.2em 0.2em;
+}
+
+.mqProgress-active {
+    opacity: 1;
+}
+
+.mqProgressBar {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 40%;
+    background: var(--jf-palette-primary-main, #00a4dc);
+    animation: mqIndeterminate 1.1s ease-in-out infinite;
+}
+
+@keyframes mqIndeterminate {
+    0% { left: -40%; }
+    100% { left: 100%; }
+}
+
+.mqDialog .mqStatus .noItemsMessage {
+    text-align: center;
+    padding: 3em 1em;
+    color: var(--jf-palette-text-secondary, rgba(255, 255, 255, 0.7));
+}
+
+.mqDialog .mqError .mqErrorIcon {
+    font-size: 3em;
+    color: var(--jf-palette-error-main, #c62828);
+    margin-bottom: 0.25em;
+}
+
+.mqDialog .mqError .secondary {
+    margin: 0.5em 0 1.25em;
+}
+
+.mqDialog .mqResults {
+    max-width: 100%;
+}
+
+.mqDialog .mqCount {
+    font-size: 1em;
+    font-weight: 400;
+    color: var(--jf-palette-text-secondary, rgba(255, 255, 255, 0.7));
+    margin: 0 0 0.75em;
+}
+
+.mqDialog .mqList {
+    max-width: 60em;
+    margin: 0 auto;
+}
+
+.mqDialog .mqCount-list {
+    max-width: 60em;
+    margin-left: auto;
+    margin-right: auto;
+}
+
+/* ---------- cards: buttons styled as the native <a>/<div> */
+.mqDialog button.cardImageContainer,
+.mqDialog button.listItemImage {
+    border: 0;
+    padding: 0;
+    margin: 0;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.mqDialog button.cardImageContainer {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    background-size: cover;
+    background-position: center;
+    border-radius: var(--jf-card-borderRadius, 0.2em);
+}
+
+.mqDialog .cardOverlayContainer {
+    cursor: pointer;
+}
+
+.mqDialog .cardImageIcon {
+    font-size: 4em;
+}
+
+/* ---------- list rows */
+.mqDialog .mqList .listItem {
+    align-items: center;
+}
+
+.mqDialog button.listItemImage {
+    position: relative;
+    flex-shrink: 0;
+    width: 3.5em;
+    height: 3.5em;
+    margin: 0.25em 0.5em 0.25em 0;
+    background-size: cover;
+    background-position: center;
+    border-radius: var(--jf-card-borderRadius, 0.2em);
+}
+
+.mqDialog .mqListBody {
+    cursor: pointer;
+    min-width: 0;
+}
+
+.mqDialog .mqListBody .listItemBodyText {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.mqDialog .mqOverview {
+    white-space: normal !important;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+}
+
+/* ---------- per item state: busy spinner, done / failed badge */
+.mqIndicator {
+    position: absolute;
+    top: 0.4em;
+    right: 0.4em;
+    z-index: 1;
+    display: none;
+    pointer-events: none;
+}
+
+.mqItem-done .mqIndicator,
+.mqItem-busy .mqIndicator {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 1.8em;
+    height: 1.8em;
+    border-radius: 50%;
+    background: var(--jf-palette-primary-main, #00a4dc);
+    color: var(--jf-palette-primary-contrastText, #fff);
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
+}
+
+.mqItem-done .mqIndicator .material-icons {
+    font-size: 1.2em;
+}
+
+.mqItem-busy .mqIndicator {
+    background: rgba(0, 0, 0, 0.6);
+}
+
+.mqItem-busy .mqIndicator::after {
+    content: '';
+    width: 1em;
+    height: 1em;
+    border-radius: 50%;
+    border: 2px solid var(--jf-palette-primary-main, #00a4dc);
+    border-right-color: transparent;
+    animation: mqSpin 0.7s linear infinite;
+}
+
+.mqItem-busy .mqIndicator .material-icons {
+    display: none;
+}
+
+.mqList button.listItemImage .mqIndicator {
+    top: 50%;
+    left: 50%;
+    right: auto;
+    transform: translate(-50%, -50%);
+}
+
+.mqItem-busy {
+    opacity: 0.75;
+}
+
+.mqItem-failed .cardImageContainer,
+.mqItem-failed .listItemImage {
+    box-shadow: inset 0 0 0 2px var(--jf-palette-error-main, #c62828);
+}
+
+@keyframes mqSpin {
+    to { transform: rotate(360deg); }
+}
+
+/* ---------- action sheet title spacing when shown centered */
+.mqActionSheet .actionSheetTitle {
+    margin: 0.7em 0 0.2em;
+    padding: 0 1em;
+    font-size: 1.3em;
+    font-weight: 500;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    text-align: left;
+}
+
+.mqActionSheet .actionSheetText {
+    margin: 0 0 0.5em;
+    padding: 0 1.3em;
+    text-align: left;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--jf-palette-text-secondary, rgba(255, 255, 255, 0.7));
+}
+
+.mqActionSheet {
+    min-width: 14em;
+    max-width: min(26em, calc(100vw - 2em));
+}

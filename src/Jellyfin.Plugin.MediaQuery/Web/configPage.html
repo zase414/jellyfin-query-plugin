@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <title>Media Query</title>
+</head>
+<body>
+    <div id="MediaQueryConfigPage" data-role="page" class="page type-interior pluginConfigurationPage" data-require="emby-button">
+        <div data-role="content">
+            <div class="content-primary">
+                <div class="verticalSection">
+                    <div class="sectionTitleContainer flex align-items-center">
+                        <h2 class="sectionTitle" data-mq-i18n="title">Media Query</h2>
+                    </div>
+                    <p class="fieldDescription" data-mq-i18n="intro">
+                        All settings live in a .env file (see .env.example in the plugin sources). The file is re-read
+                        automatically when it changes; no restart is needed. Environment variables of the Jellyfin process
+                        with the same names take precedence over the file.
+                    </p>
+                </div>
+
+                <div class="verticalSection">
+                    <h3 class="sectionTitle" data-mq-i18n="file">Configuration file</h3>
+                    <div class="paperList">
+                        <div class="listItem">
+                            <span class="material-icons listItemIcon listItemIcon-transparent description" aria-hidden="true"></span>
+                            <div class="listItemBody two-line">
+                                <div class="listItemBodyText"><code id="mqEnvPath">…</code></div>
+                                <div class="listItemBodyText secondary" id="mqEnvState"></div>
+                            </div>
+                        </div>
+                    </div>
+                    <div id="mqWarnings"></div>
+                    <button is="emby-button" type="button" class="raised button-submit emby-button" id="mqReload" style="margin-top:1em">
+                        <span data-mq-i18n="reload">Reload</span>
+                    </button>
+                </div>
+
+                <div id="mqBackends"></div>
+            </div>
+        </div>
+
+        <script type="text/javascript">
+            (function () {
+                var page = document.querySelector('#MediaQueryConfigPage');
+                var cs = (document.documentElement.lang || '').slice(0, 2) === 'cs';
+                var T = cs ? {
+                    title: 'Media Query', file: 'Konfigurační soubor', reload: 'Načíst znovu', found: 'Soubor existuje',
+                    missing: 'Soubor neexistuje – použijí se jen proměnné prostředí',
+                    intro: 'Veškeré nastavení je v souboru .env (viz .env.example ve zdrojích pluginu). Soubor se po změně načte automaticky, restart není potřeba. Proměnné prostředí procesu Jellyfin se stejným názvem mají přednost.',
+                    warnings: 'Upozornění', none: 'Žádný backend není nastaven.', actions: 'Akce', library: 'Knihovny',
+                    headers: 'Hlavičky', search: 'Vyhledávání', on: 'zapnuto', off: 'vypnuto', admin: 'jen správci', confirm: 'potvrzení',
+                    disabled: 'Plugin je vypnutý (MEDIAQUERY_ENABLED=false).'
+                } : {
+                    title: 'Media Query', file: 'Configuration file', reload: 'Reload', found: 'File exists',
+                    missing: 'File not found – only environment variables are used',
+                    intro: null, warnings: 'Warnings', none: 'No backend is configured.', actions: 'Actions', library: 'Libraries',
+                    headers: 'Headers', search: 'Search', on: 'on', off: 'off', admin: 'admins only', confirm: 'confirm',
+                    disabled: 'The plugin is disabled (MEDIAQUERY_ENABLED=false).'
+                };
+
+                function esc(s) {
+                    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+                        return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+                    });
+                }
+
+                function row(iconName, primary, secondary) {
+                    return '<div class="listItem"><span class="material-icons listItemIcon listItemIcon-transparent ' + iconName + '" aria-hidden="true"></span>' +
+                        '<div class="listItemBody two-line"><div class="listItemBodyText">' + primary + '</div>' +
+                        (secondary ? '<div class="listItemBodyText secondary">' + secondary + '</div>' : '') + '</div></div>';
+                }
+
+                function load() {
+                    Dashboard.showLoadingMsg();
+                    ApiClient.ajax({ type: 'GET', url: ApiClient.getUrl('MediaQuery/Status'), dataType: 'json' }).then(function (s) {
+                        page.querySelectorAll('[data-mq-i18n]').forEach(function (el) {
+                            var v = T[el.getAttribute('data-mq-i18n')];
+                            if (v) el.textContent = v;
+                        });
+                        page.querySelector('#mqEnvPath').textContent = s.envFile;
+                        page.querySelector('#mqEnvState').textContent = s.envFileExists ? T.found : T.missing;
+
+                        var w = '';
+                        if (!s.enabled) w += '<p>' + esc(T.disabled) + '</p>';
+                        if (s.warnings.length) {
+                            w += '<h3 class="sectionTitle">' + esc(T.warnings) + '</h3><div class="paperList">' +
+                                s.warnings.map(function (x) { return row('warning', esc(x)); }).join('') + '</div>';
+                        }
+                        page.querySelector('#mqWarnings').innerHTML = w;
+
+                        var html = '';
+                        if (!s.backends.length) html = '<p class="fieldDescription">' + esc(T.none) + '</p>';
+                        s.backends.forEach(function (b) {
+                            html += '<div class="verticalSection"><h3 class="sectionTitle">' + esc(b.key) + ' — <code>' + esc(b.baseUrl) + '</code></h3><div class="paperList">' +
+                                row('search', esc(T.search) + ': <code>' + esc(b.search.method + ' ' + b.search.path) + '</code>',
+                                    'results: <code>' + esc(b.resultsPath || '(root)') + '</code> · id: <code>' + esc(b.idPath) + '</code> · title: <code>' + esc(b.title) + '</code>' +
+                                    (b.subtitle ? ' · subtitle: <code>' + esc(b.subtitle) + '</code>' : '') +
+                                    (b.image ? ' · image: <code>' + esc(b.image) + '</code>' + (b.imageProxy ? ' (proxy)' : '') : '')) +
+                                row('vpn_key', esc(T.headers), b.headers.length ? b.headers.map(function (h) { return '<code>' + esc(h) + '</code>'; }).join(', ') + ' (values hidden)' : '—') +
+                                row('video_library', esc(T.library), esc(b.libraryTypes.join(', ')) + ' · layout: ' + esc(b.layout)) +
+                                b.actions.map(function (a) {
+                                    var flags = [];
+                                    if (a.confirm) flags.push(T.confirm);
+                                    if (a.adminOnly) flags.push(T.admin);
+                                    return row('bolt', esc(T.actions) + ': <b>' + esc(a.label || a.key) + '</b> <span class="secondary">(' + esc(a.key) + ')</span>',
+                                        '<code>' + esc(a.method + ' ' + a.path) + '</code>' + (flags.length ? ' · ' + esc(flags.join(', ')) : ''));
+                                }).join('') +
+                                '</div></div>';
+                        });
+                        page.querySelector('#mqBackends').innerHTML = html;
+                        Dashboard.hideLoadingMsg();
+                    }, function () {
+                        Dashboard.hideLoadingMsg();
+                        Dashboard.alert({ message: 'Media Query: cannot load status.' });
+                    });
+                }
+
+                page.addEventListener('pageshow', load);
+                page.querySelector('#mqReload').addEventListener('click', load);
+            })();
+        </script>
+    </div>
+</body>
+</html>
