@@ -34,7 +34,7 @@ cmd_build() {
   cat > "$ROOT/dist/plugin/meta.json" <<JSON
 {
   "category": "General",
-  "changelog": "Separate backends for music, movies and TV series libraries (MEDIA_* renamed to MOVIES_* / SERIES_*); .env values shown read-only in the settings page",
+  "changelog": "Tracks / Albums tabs with separate search paths; 1 s delay between searches; search icon aligned",
   "description": "Search external music and media REST APIs from the library header and run configurable actions on the results.",
   "guid": "6b0d3a52-3f7e-4f63-9a3e-2c8f2f1f6a11",
   "name": "Media Query",

@@ -371,6 +371,20 @@
             return;
         }
 
+        // Tabs (e.g. Tracks / Albums): each tab is the backend with its own search settings and actions.
+        var base = backend;
+        var tabs = base.tabs || [];
+        var tabKey = null;
+        try {
+            tabKey = sessionStorage.getItem('mediaquery-tab-' + base.key);
+        } catch (e) { /* ignore */ }
+        function selectTab(key) {
+            var tab = tabs.filter(function (x) { return x.tab === key; })[0] || tabs[0];
+            backend = tab ? Object.assign({}, base, tab) : base;
+            tabKey = tab ? tab.tab : null;
+        }
+        selectTab(tabKey);
+
         var dlg = dh.createDialog({ size: 'fullscreen', removeOnClose: true, scrollY: false, lockScroll: true });
         dlg.classList.add('formDialog', 'mqDialog', 'mqDialog-' + backend.key);
         var title = loc(backend.title) || labelFor(backend);
@@ -383,16 +397,19 @@
             '</div>' +
             '<div class="formDialogContent smoothScrollY mqContent">' +
             '  <form class="padded-left padded-right searchFields mqSearchFields" autocomplete="off">' +
-            '    <div class="searchFieldsInner mqSearchFieldsInner flex align-items-center justify-content-center">' +
-            '      <span class="searchfields-icon material-icons search" aria-hidden="true"></span>' +
+            '    <div class="searchFieldsInner mqSearchFieldsInner">' +
+            '      <span class="searchfields-icon material-icons search mqSearchIcon" aria-hidden="true"></span>' +
             '      <div class="inputContainer flex-grow mqInputContainer">' +
-            '        <label class="inputLabel inputLabelUnfocused" for="mqSearchInput-' + backend.key + '"></label>' +
             '        <input id="mqSearchInput-' + backend.key + '" type="search" class="emby-input searchfields-txtSearch mqSearchInput"' +
             '          data-keyboard="true" autocomplete="off" spellcheck="false" enterkeyhint="search"' +
             '          placeholder="' + esc(t('searchPlaceholder')) + '" aria-label="' + esc(title) + '">' +
             '        <div class="mqProgress" aria-hidden="true"><div class="mqProgressBar"></div></div>' +
             '      </div>' +
             '    </div>' +
+            (tabs.length ? '    <div class="mqTabs" role="tablist">' + tabs.map(function (x) {
+                return '<button type="button" is="emby-button" role="tab" class="emby-tab-button emby-button mqTab" data-tab="' + esc(x.tab) + '">' +
+                    '<div class="emby-button-foreground">' + esc(loc(x.tabLabel) || x.tab) + '</div></button>';
+            }).join('') + '</div>' : '') +
             '  </form>' +
             '  <div class="mqStatus padded-left padded-right" role="status" aria-live="polite"></div>' +
             '  <div class="mqResults padded-left padded-right padded-bottom-page"></div>' +
@@ -404,7 +421,43 @@
         var resultsEl = dlg.querySelector('.mqResults');
         var progress = dlg.querySelector('.mqProgress');
 
-        var state = { seq: 0, query: '', items: [], timer: null, closed: false };
+        var state = { seq: 0, query: '', items: [], timer: null, closed: false, lastAt: 0 };
+
+        function markTab() {
+            dlg.querySelectorAll('.mqTab').forEach(function (b) {
+                var on = b.getAttribute('data-tab') === tabKey;
+                b.classList.toggle('emby-tab-button-active', on);
+                b.setAttribute('aria-selected', on ? 'true' : 'false');
+            });
+        }
+        markTab();
+
+        dlg.querySelectorAll('.mqTab').forEach(function (b) {
+            b.addEventListener('click', function () {
+                var key = b.getAttribute('data-tab');
+                if (key === tabKey) return;
+                selectTab(key);
+                try {
+                    sessionStorage.setItem('mediaquery-tab-' + base.key, key);
+                } catch (e) { /* ignore */ }
+                markTab();
+                state.items = [];
+                resultsEl.innerHTML = '';
+                schedule(true, 0);
+            });
+        });
+
+        /**
+         * Runs a search after `wait` ms, but never sooner than SEARCH_DELAY_MS after the previous request,
+         * so the backend gets at most one search per delay.
+         */
+        function schedule(force, wait) {
+            clearTimeout(state.timer);
+            var gap = backend.searchDelayMs - (Date.now() - state.lastAt);
+            state.timer = setTimeout(function () {
+                runSearch(input.value, force);
+            }, Math.max(wait, gap, 0));
+        }
 
         dlg.querySelector('.btnCancel').addEventListener('click', function () {
             dh.close(dlg);
@@ -447,8 +500,10 @@
             }
 
             var seq = ++state.seq;
+            state.lastAt = Date.now();
             setBusy(true);
-            request('GET', 'MediaQuery/' + encodeURIComponent(backend.key) + '/Search?query=' + encodeURIComponent(query) + '&lang=' + encodeURIComponent(lang()))
+            request('GET', 'MediaQuery/' + encodeURIComponent(backend.key) + '/Search?query=' + encodeURIComponent(query) + '&lang=' + encodeURIComponent(lang()) +
+                (tabKey ? '&tab=' + encodeURIComponent(tabKey) : ''))
                 .then(function (res) {
                     if (seq !== state.seq || state.closed) return;
                     setBusy(false);
@@ -572,7 +627,7 @@
             return go.then(function (ok) {
                 if (!ok) return;
                 if (itemEl) itemEl.classList.add('mqItem-busy');
-                return request('POST', 'MediaQuery/' + encodeURIComponent(backend.key) + '/Actions/' + encodeURIComponent(action.key), { ids: [item.id], lang: lang() })
+                return request('POST', 'MediaQuery/' + encodeURIComponent(backend.key) + '/Actions/' + encodeURIComponent(action.key), { ids: [item.id], lang: lang(), tab: tabKey })
                     .then(function (res) {
                         var r = res && res.results && res.results[0];
                         if (r && r.success) {
@@ -704,24 +759,17 @@
 
         form.addEventListener('submit', function (e) {
             e.preventDefault();
-            clearTimeout(state.timer);
-            runSearch(input.value, true);
+            schedule(true, 0);
             input.blur && window.matchMedia('(pointer: coarse)').matches && input.blur();
         });
 
         input.addEventListener('input', function () {
             clearTimeout(state.timer);
             if (backend.liveSearch) {
-                state.timer = setTimeout(function () {
-                    runSearch(input.value, false);
-                }, 350);
+                schedule(false, backend.searchDelayMs);
             } else if (input.value.trim().length < backend.minQueryLength) {
                 showHint();
             }
-        });
-
-        input.addEventListener('focus', function () {
-            dlg.querySelector('.inputLabel').classList.add('inputLabel-focused');
         });
 
         dlg.addEventListener('close', function () {

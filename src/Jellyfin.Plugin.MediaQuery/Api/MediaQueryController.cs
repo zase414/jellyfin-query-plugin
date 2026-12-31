@@ -73,32 +73,49 @@ public class MediaQueryController : ControllerBase
                 buttonLabel = b.ButtonLabel.ToClient(),
                 title = b.Title.ToClient(),
                 icon = b.Icon,
+                libraryTypes = b.LibraryTypes,
                 layout = b.Layout,
                 cardShape = b.CardShape,
                 minQueryLength = b.MinQueryLength,
                 liveSearch = b.LiveSearch,
-                libraryTypes = b.LibraryTypes,
+                searchDelayMs = b.SearchDelayMs,
                 defaultAction = b.DefaultAction,
-                actions = b.Actions.Where(a => caller.IsAdmin || !a.AdminOnly).Select(a => new
+                actions = ClientActions(b, caller),
+                tabs = b.Tabs.Select(t => new
                 {
-                    key = a.Key,
-                    label = a.Label.ToClient(),
-                    icon = a.Icon,
-                    confirm = a.Confirm,
+                    tab = t.TabKey,
+                    tabLabel = t.TabLabel?.ToClient(),
+                    layout = t.Layout,
+                    cardShape = t.CardShape,
+                    minQueryLength = t.MinQueryLength,
+                    liveSearch = t.LiveSearch,
+                    searchDelayMs = t.SearchDelayMs,
+                    defaultAction = t.DefaultAction,
+                    actions = ClientActions(t, caller),
                 }),
             }),
         };
     }
 
+    private static IEnumerable<object> ClientActions(BackendSettings b, CallerInfo caller)
+        => b.Actions.Where(a => caller.IsAdmin || !a.AdminOnly).Select(a => new
+        {
+            key = a.Key,
+            label = a.Label.ToClient(),
+            icon = a.Icon,
+            confirm = a.Confirm,
+        });
+
     /// <summary>Searches a backend.</summary>
     /// <param name="backend">"music", "movies" or "series".</param>
     /// <param name="query">Search text.</param>
     /// <param name="lang">UI language.</param>
+    /// <param name="tab">Search tab (e.g. "albums"); empty = the first tab.</param>
     /// <param name="ct">Cancellation.</param>
     /// <returns>Results.</returns>
     [HttpGet("{backend}/Search")]
     [Authorize]
-    public async Task<ActionResult<object>> Search([FromRoute] string backend, [FromQuery] string? query, [FromQuery] string? lang, CancellationToken ct)
+    public async Task<ActionResult<object>> Search([FromRoute] string backend, [FromQuery] string? query, [FromQuery] string? lang, [FromQuery] string? tab, CancellationToken ct)
     {
         var s = _settings.Current;
         var caller = GetCaller();
@@ -112,6 +129,7 @@ public class MediaQueryController : ControllerBase
             return NotFound(new { message = $"Unknown backend '{backend}'." });
         }
 
+        b = b.Profile(tab);
         query = (query ?? string.Empty).Trim();
         if (query.Length < b.MinQueryLength)
         {
@@ -152,6 +170,7 @@ public class MediaQueryController : ControllerBase
             return NotFound(new { message = $"Unknown backend '{backend}'." });
         }
 
+        b = b.Profile(request.Tab);
         var a = b.Actions.FirstOrDefault(x => string.Equals(x.Key, actionKey, StringComparison.OrdinalIgnoreCase));
         if (a is null || (a.AdminOnly && !caller.IsAdmin))
         {
@@ -177,14 +196,15 @@ public class MediaQueryController : ControllerBase
     /// <param name="backend">Backend.</param>
     /// <param name="u">Image URL.</param>
     /// <param name="s">Signature.</param>
+    /// <param name="tab">Search tab.</param>
     /// <param name="ct">Cancellation.</param>
     /// <returns>The image.</returns>
     [HttpGet("{backend}/Image")]
     [AllowAnonymous]
-    public async Task<ActionResult> GetImage([FromRoute] string backend, [FromQuery] string u, [FromQuery] string s, CancellationToken ct)
+    public async Task<ActionResult> GetImage([FromRoute] string backend, [FromQuery] string u, [FromQuery] string s, [FromQuery] string? tab, CancellationToken ct)
     {
         var settings = _settings.Current;
-        if (!settings.Backends.TryGetValue(backend, out var b) || !b.ImageProxy)
+        if (!settings.Backends.TryGetValue(backend, out var b) || !(b = b.Profile(tab)).ImageProxy)
         {
             return NotFound();
         }
@@ -257,6 +277,7 @@ public class MediaQueryController : ControllerBase
                 imageProxy = b.ImageProxy,
                 layout = b.Layout,
                 libraryTypes = b.LibraryTypes,
+                tabs = b.Tabs.Select(t => new { key = t.TabKey, path = t.Search.Path, resultsPath = t.ResultsPath, actions = t.Actions.Select(a => a.Key) }),
                 actions = b.Actions.Select(a => new
                 {
                     key = a.Key,
@@ -324,6 +345,9 @@ public class MediaQueryController : ControllerBase
 
         /// <summary>Gets or sets the UI language, for messages.</summary>
         public string? Lang { get; set; }
+
+        /// <summary>Gets or sets the search tab the ids come from.</summary>
+        public string? Tab { get; set; }
     }
 
     private sealed class HttpResponseMessageHolder : IDisposable

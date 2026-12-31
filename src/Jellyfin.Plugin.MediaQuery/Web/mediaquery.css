@@ -42,20 +42,58 @@
 }
 
 .mqDialog .mqSearchFieldsInner {
+    display: flex;
+    align-items: center;
+    gap: 0.4em;
     max-width: 60em;
     margin: 0 auto;
 }
 
-.mqDialog .searchfields-icon {
-    margin-bottom: 0.1em;
-    margin-right: 0.25em;
+/* The icon is a flex item of the same row as the input, centered on the input's own box. */
+.mqDialog .mqSearchIcon {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin: 0;
+    padding: 0;
     font-size: 2em;
-    align-self: center;
+    line-height: 1;
+    width: 1em;
+    height: 1em;
 }
 
 .mqDialog .mqInputContainer {
     position: relative;
-    margin-bottom: 0 !important;
+    flex: 1 1 auto;
+    min-width: 0;
+    margin: 0 !important;
+    padding: 0;
+}
+
+.mqDialog .mqSearchInput {
+    margin: 0;
+}
+
+/* Tabs under the search field (Tracks / Albums), styled like the web client's emby-tabs. */
+.mqDialog .mqTabs {
+    display: flex;
+    justify-content: center;
+    gap: 0.25em;
+    max-width: 60em;
+    margin: 0.75em auto 0;
+}
+
+.mqDialog .mqTab {
+    margin: 0;
+    border-bottom: 0.2em solid transparent;
+    border-radius: 0;
+    color: var(--jf-palette-text-secondary, rgba(255, 255, 255, 0.7));
+}
+
+.mqDialog .mqTab.emby-tab-button-active {
+    color: var(--jf-palette-primary-main, #00a4dc);
+    border-bottom-color: var(--jf-palette-primary-main, #00a4dc);
 }
 
 .mqDialog .mqSearchInput::-webkit-search-cancel-button {

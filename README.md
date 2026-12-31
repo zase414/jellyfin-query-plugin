@@ -61,6 +61,8 @@ MEDIAQUERY_MOVIES_ACTION_REQUEST_BODY='{"imdb": "{id}", "title": "{name}", "user
 
 - `{placeholders}` can use `{query}`, `{id}`, `{user}`, or any field of a search result by dot path
   (`{artist.name}`, `{genres[*]}`). Values are URL- or JSON-escaped automatically.
+- Music searches have **Tracks / Albums tabs**: set `MEDIAQUERY_MUSIC_TAB_ALBUMS_SEARCH_PATH` (plus any other
+  `MEDIAQUERY_MUSIC_TAB_ALBUMS_*` override) to enable the Albums tab. Searches wait 1 s after typing (`*_SEARCH_DELAY_MS`).
 - Actions can also have an icon, a confirmation prompt, a success message, extra headers, and an admin-only flag.
 - Access can be limited with `MEDIAQUERY_ADMIN_ONLY` or `MEDIAQUERY_ALLOWED_USERS`.
 

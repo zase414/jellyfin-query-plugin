@@ -83,6 +83,7 @@
                         ['MIN_QUERY_LENGTH', 'number', 'Minimum query length', 'Minimální délka dotazu', null, null, '2'],
                         ['MAX_RESULTS', 'number', 'Maximum results', 'Maximum výsledků', null, null, '50'],
                         ['LIVE_SEARCH', 'bool', 'Search while typing', 'Hledat při psaní', null, null, true],
+                        ['SEARCH_DELAY_MS', 'number', 'Delay between searches (ms)', 'Prodleva mezi hledáními (ms)', 'Waits this long after typing, and never searches more often.', 'Po psaní počká tuto dobu a nikdy nehledá častěji.', '1000'],
                         ['LIBRARY_TYPES', 'text', 'Library types', 'Typy knihoven', 'Where the button appears (Jellyfin collection types).', 'Kde se tlačítko zobrazí (typy kolekcí Jellyfinu).', d.types],
                         ['ICON', 'text', 'Button icon', 'Ikona tlačítka', 'Material icon name.', 'Název ikony Material.', d.icon],
                         ['BUTTON_LABEL_EN', 'text', 'Button label (English)', 'Popisek tlačítka (anglicky)', null, null, d.en],
@@ -191,23 +192,61 @@
                         '<div class="mqGrid">' + ACTION.map(function (f) { return field(prefix, f, uid + '_' + key); }).join('') + '</div></div>';
                 }
 
-                function backendHtml(name) {
-                    var bp = P + name + '_';
+                /** Action list of one scope: a backend (MEDIAQUERY_MUSIC_) or one of its tabs (MEDIAQUERY_MUSIC_TAB_ALBUMS_). */
+                function actionsHtml(bp, uid, title, help) {
                     var actionsKey = bp + 'ACTIONS';
                     var listLocked = isLocked(actionsKey);
                     var actions = ((listLocked ? locked[actionsKey] : values[actionsKey]) || '').split(/[,;]/).map(function (s) { return s.trim().toLowerCase(); }).filter(Boolean);
-                    var t = DEFAULTS[name].title;
-                    return '<div class="verticalSection mqBackend" data-backend="' + name + '">' +
-                        '<h2 class="sectionTitle">' + esc(L(t[0], t[1])) + '</h2>' +
-                        '<div class="mqGrid">' + backendFields(name).map(function (f) { return field(bp, f, name); }).join('') + '</div>' +
-                        '<h3 class="sectionTitle">' + esc(L('Actions', 'Akce')) + '</h3>' +
+                    return '<div class="mqActionScope" data-prefix="' + bp + '">' +
+                        '<h3 class="sectionTitle">' + esc(title) + '</h3>' +
+                        (help ? '<div class="fieldDescription">' + esc(help) + '</div>' : '') +
                         (listLocked ? '<div class="fieldDescription mqLockNote">' + esc(L('The action list comes from .env (' + actionsKey + '=' + locked[actionsKey] + ').', 'Seznam akcí je z .env (' + actionsKey + '=' + locked[actionsKey] + ').')) + '</div>' : '') +
-                        '<div class="mqActions">' + actions.map(function (a) { return actionHtml(bp, a, name, listLocked); }).join('') + '</div>' +
+                        '<div class="mqActions">' + actions.map(function (a) { return actionHtml(bp, a, uid, listLocked); }).join('') + '</div>' +
                         (listLocked ? '' : '<div class="inputContainer" style="display:flex;gap:1em;align-items:flex-end">' +
-                        '<div style="flex:1"><label class="inputLabel inputLabelUnfocused" for="mqNew_' + name + '">' + esc(L('New action key (letters and digits)', 'Klíč nové akce (písmena a číslice)')) + '</label>' +
-                        '<input is="emby-input" id="mqNew_' + name + '" type="text" class="mqNewKey" placeholder="download"></div>' +
+                        '<div style="flex:1"><label class="inputLabel inputLabelUnfocused" for="mqNew_' + uid + '">' + esc(L('New action key (letters and digits)', 'Klíč nové akce (písmena a číslice)')) + '</label>' +
+                        '<input is="emby-input" id="mqNew_' + uid + '" type="text" class="mqNewKey" placeholder="download"></div>' +
                         '<button is="emby-button" type="button" class="raised emby-button mqAddAction"><span>' + esc(L('Add action', 'Přidat akci')) + '</span></button></div>') +
                         '</div>';
+                }
+
+                var ALBUMS_TAB = [
+                    ['LABEL_EN', 'text', 'Tab label (English)', 'Popisek záložky (anglicky)', null, null, 'Albums'],
+                    ['LABEL_CS', 'text', 'Tab label (Czech)', 'Popisek záložky (česky)', null, null, 'Alba'],
+                    ['SEARCH_METHOD', 'select', 'Search method', 'Metoda vyhledávání', null, null, ['GET', 'POST', 'PUT']],
+                    ['SEARCH_PATH', 'text', 'Album search path', 'Cesta vyhledávání alb', 'Required for the Albums tab to appear. Placeholders: {query}, {limit}, {user}.', 'Nutné, aby se záložka Alba zobrazila. Zástupné symboly: {query}, {limit}, {user}.', 'albums/search?q={query}', 'wide'],
+                    ['SEARCH_BODY', 'textarea', 'Search body', 'Tělo vyhledávání', 'Only for POST/PUT.', 'Jen pro POST/PUT.', '{"query": "{query}"}', 'wide'],
+                    ['RESULTS_PATH', 'text', 'Results path', 'Cesta k výsledkům', 'Empty = same as tracks.', 'Prázdné = stejné jako u skladeb.', 'albums'],
+                    ['FIELD_ID', 'text', 'Id field', 'Pole s id', 'Empty = same as tracks.', 'Prázdné = stejné jako u skladeb.', 'id'],
+                    ['FIELD_TITLE', 'text', 'Title', 'Název', null, null, '{title}'],
+                    ['FIELD_SUBTITLE', 'text', 'Subtitle', 'Podtitul', null, null, '{artist.name}'],
+                    ['FIELD_ASIDE', 'text', 'Side text', 'Boční text', null, null, '{year}'],
+                    ['FIELD_IMAGE', 'text', 'Image URL', 'URL obrázku', null, null, '{cover}'],
+                    ['LAYOUT', 'select', 'Layout', 'Rozvržení', null, null, ['cards', 'list']],
+                    ['CARD_SHAPE', 'select', 'Card shape', 'Tvar karet', null, null, ['square', 'portrait', 'backdrop']],
+                    ['DEFAULT_ACTION', 'text', 'Primary action key', 'Klíč hlavní akce', null, null, '']
+                ];
+
+                function backendHtml(name) {
+                    var bp = P + name + '_';
+                    var t = DEFAULTS[name].title;
+                    var html = '<div class="verticalSection mqBackend" data-backend="' + name + '">' +
+                        '<h2 class="sectionTitle">' + esc(L(t[0], t[1])) + '</h2>' +
+                        '<div class="mqGrid">' + backendFields(name).map(function (f) { return field(bp, f, name); }).join('') + '</div>' +
+                        actionsHtml(bp, name, name === 'MUSIC' ? L('Track actions', 'Akce pro skladby') : L('Actions', 'Akce'));
+                    if (name === 'MUSIC') {
+                        var tp = bp + 'TAB_ALBUMS_';
+                        html += '<details class="mqTabSection"' + (values[tp + 'SEARCH_PATH'] || locked[tp + 'SEARCH_PATH'] ? ' open' : '') + '><summary>' +
+                            esc(L('Albums tab', 'Záložka Alba')) + '</summary>' +
+                            '<div class="fieldDescription">' + esc(L(
+                                'The music search shows the tabs Tracks and Albums. Tracks use the settings above; Albums use these, and every empty field falls back to the track value.',
+                                'Hledání hudby má záložky Skladby a Alba. Skladby používají nastavení výše; Alba tato, a každé prázdné pole přebírá hodnotu skladeb.')) + '</div>' +
+                            '<div class="mqGrid">' + ALBUMS_TAB.map(function (f) { return field(tp, f, name + '_ALB'); }).join('') + '</div>' +
+                            actionsHtml(tp, name + '_ALB', L('Album actions', 'Akce pro alba'), L(
+                                'Empty = the track actions. Album actions not defined here can still reuse a track action of the same key.',
+                                'Prázdné = akce skladeb. Akce se stejným klíčem jako akce skladby převezme její nastavení.')) +
+                            '</details>';
+                    }
+                    return html + '</div>';
                 }
 
                 function render(status) {
@@ -244,10 +283,10 @@
                             if (name && v) out[prefix + 'HEADER_' + name] = v;
                         });
                     });
-                    page.querySelectorAll('.mqBackend').forEach(function (b) {
-                        var actionsKey = P + b.getAttribute('data-backend') + '_ACTIONS';
+                    page.querySelectorAll('.mqActionScope').forEach(function (b) {
+                        var actionsKey = b.getAttribute('data-prefix') + 'ACTIONS';
                         if (isLocked(actionsKey)) return;
-                        var keys = Array.prototype.map.call(b.querySelectorAll('.mqAction'), function (a) { return a.getAttribute('data-action-key'); });
+                        var keys = Array.prototype.map.call(b.querySelector('.mqActions').children, function (a) { return a.getAttribute('data-action-key'); });
                         if (keys.length) out[actionsKey] = keys.join(',');
                     });
                     return out;
@@ -277,19 +316,21 @@
                 page.addEventListener('click', function (e) {
                     var add = e.target.closest('.mqAddAction');
                     if (add) {
+                        var scope = add.closest('.mqActionScope');
                         var b = add.closest('.mqBackend');
-                        var input = b.querySelector('.mqNewKey');
+                        var input = scope.querySelector('.mqNewKey');
                         var key = input.value.trim().toLowerCase();
-                        if (!/^[a-z0-9]+$/.test(key) || b.querySelector('[data-action-key="' + key + '"]')) {
+                        if (!/^[a-z0-9]+$/.test(key) || scope.querySelector(':scope > .mqActions > [data-action-key="' + key + '"]')) {
                             Dashboard.alert(L('Use a new key made of letters and digits.', 'Zadejte nový klíč z písmen a číslic.'));
                             return;
                         }
                         // keep what was typed so far, then re-render with the new action
                         values = Object.assign({}, collectAll(), {});
                         var name = b.getAttribute('data-backend');
-                        var list = (values[P + name + '_ACTIONS'] || '').split(',').filter(Boolean);
+                        var listKey = scope.getAttribute('data-prefix') + 'ACTIONS';
+                        var list = (values[listKey] || '').split(',').filter(Boolean);
                         list.push(key);
-                        values[P + name + '_ACTIONS'] = list.join(',');
+                        values[listKey] = list.join(',');
                         b.outerHTML = backendHtml(name);
                         return;
                     }

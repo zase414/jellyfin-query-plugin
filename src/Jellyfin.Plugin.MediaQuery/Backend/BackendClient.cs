@@ -96,7 +96,7 @@ public sealed class BackendClient : IDisposable
                 }
 
                 var item = element.Clone();
-                _items.Set(CacheKey(backend.Key, id), item, new MemoryCacheEntryOptions { Size = 1, SlidingExpiration = ItemCacheDuration });
+                _items.Set(CacheKey(backend.Scope, id), item, new MemoryCacheEntryOptions { Size = 1, SlidingExpiration = ItemCacheDuration });
 
                 results.Add(new SearchResultDto
                 {
@@ -130,7 +130,7 @@ public sealed class BackendClient : IDisposable
     /// <returns>Outcome.</returns>
     public async Task<ActionResultDto> RunActionAsync(MediaQuerySettings settings, BackendSettings backend, ActionSettings action, string id, CallerInfo user, string? lang, CancellationToken ct)
     {
-        JsonElement? item = _items.TryGetValue(CacheKey(backend.Key, id), out JsonElement cached) ? cached : null;
+        JsonElement? item = _items.TryGetValue(CacheKey(backend.Scope, id), out JsonElement cached) ? cached : null;
         var vars = new Dictionary<string, string>(StringComparer.Ordinal)
         {
             ["id"] = id,
@@ -192,7 +192,7 @@ public sealed class BackendClient : IDisposable
     /// <returns>The response (caller disposes) or null when the signature is invalid.</returns>
     public async Task<HttpResponseMessage?> GetImageAsync(MediaQuerySettings settings, BackendSettings backend, string url, string signature, CancellationToken ct)
     {
-        var expected = Sign(backend.Key, url);
+        var expected = Sign(backend.Scope, url);
         if (!CryptographicOperations.FixedTimeEquals(Encoding.ASCII.GetBytes(expected), Encoding.ASCII.GetBytes(signature ?? string.Empty)))
         {
             return null;
@@ -281,7 +281,8 @@ public sealed class BackendClient : IDisposable
             return url;
         }
 
-        return $"MediaQuery/{backend.Key}/Image?u={Uri.EscapeDataString(url)}&s={Sign(backend.Key, url)}";
+        return $"MediaQuery/{backend.Key}/Image?u={Uri.EscapeDataString(url)}&s={Sign(backend.Scope, url)}"
+            + (backend.TabKey is null ? string.Empty : "&tab=" + Uri.EscapeDataString(backend.TabKey));
     }
 
     private string Sign(string backend, string url)

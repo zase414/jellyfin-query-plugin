@@ -77,11 +77,77 @@ public sealed class BackendSettings
     /// <summary>Gets the action triggered by clicking a result (null = open the action menu).</summary>
     public string? DefaultAction { get; init; }
 
+    /// <summary>Gets the minimum time between two searches (debounce while typing, throttle otherwise).</summary>
+    public int SearchDelayMs { get; init; } = 1000;
+
+    /// <summary>Gets the tab key when this is the search profile of one tab, otherwise null.</summary>
+    public string? TabKey { get; init; }
+
+    /// <summary>Gets the tab label (tab profiles only).</summary>
+    public LocalizedText? TabLabel { get; init; }
+
+    /// <summary>Gets the search tabs (e.g. Tracks / Albums). Empty = a single search without tabs.</summary>
+    public IReadOnlyList<BackendSettings> Tabs { get; private set; } = Array.Empty<BackendSettings>();
+
+    /// <summary>Gets the scope of cached results and image signatures.</summary>
+    public string Scope => TabKey is null ? Key : Key + "/" + TabKey;
+
+    /// <summary>Returns the search profile of a tab (null / unknown tab = the first tab or the backend itself).</summary>
+    /// <param name="tab">Tab key.</param>
+    /// <returns>Profile.</returns>
+    public BackendSettings Profile(string? tab)
+        => Tabs.FirstOrDefault(t => string.Equals(t.TabKey, tab, StringComparison.OrdinalIgnoreCase))
+            ?? (Tabs.Count > 0 ? Tabs[0] : this);
+
     internal static BackendSettings? Read(MediaQuerySettings.Reader r, string key, List<string> warnings)
+    {
+        var backend = ReadCore(r, key, null, warnings);
+        if (backend is null)
+        {
+            return null;
+        }
+
+        var p = key.ToUpperInvariant();
+        var explicitTabs = r.Get(p + "_TABS") is not null;
+        var tabKeys = explicitTabs ? r.List(p + "_TABS") : (key == "music" ? new[] { "tracks", "albums" } : Array.Empty<string>());
+        var tabs = new List<BackendSettings>();
+        foreach (var tabKey in tabKeys.Select(t => t.ToLowerInvariant()).Distinct())
+        {
+            if (!Regex.IsMatch(tabKey, "^[a-z0-9]+$"))
+            {
+                warnings.Add($"{MediaQuerySettings.Prefix}{p}_TABS: tab key '{tabKey}' may only contain letters and digits.");
+                continue;
+            }
+
+            var tp = $"{p}_TAB_{tabKey.ToUpperInvariant()}";
+            if (tabs.Count > 0 && r.Get(tp + "_SEARCH_PATH") is null && r.Get(tp + "_SEARCH_BODY") is null)
+            {
+                // Only the first tab may reuse the backend's own search; the others need their own.
+                if (explicitTabs)
+                {
+                    warnings.Add($"{MediaQuerySettings.Prefix}{tp}_SEARCH_PATH is not set: the '{tabKey}' tab is hidden.");
+                }
+
+                continue;
+            }
+
+            var profile = ReadCore(r.Overlay(tp + "_", p + "_"), key, tabKey, warnings);
+            if (profile is not null)
+            {
+                tabs.Add(profile);
+            }
+        }
+
+        backend.Tabs = tabs.Count > 1 ? tabs : Array.Empty<BackendSettings>();
+        return backend;
+    }
+
+    private static BackendSettings? ReadCore(MediaQuerySettings.Reader r, string key, string? tabKey, List<string> warnings)
     {
         var p = key.ToUpperInvariant();
         var isMusic = key == "music";
         var d = Defaults.For(key);
+        var isAlbums = tabKey == "albums";
 
         var baseUrlRaw = r.Get(p + "_BASE_URL");
         if (!r.Bool(p + "_ENABLED", baseUrlRaw is not null))
@@ -126,7 +192,7 @@ public sealed class BackendSettings
             defaultAction = null;
         }
 
-        var layout = r.Str(p + "_LAYOUT", isMusic ? "list" : "cards").ToLowerInvariant();
+        var layout = r.Str(p + "_LAYOUT", isMusic && !isAlbums ? "list" : "cards").ToLowerInvariant();
         if (layout is not ("cards" or "list"))
         {
             warnings.Add($"{MediaQuerySettings.Prefix}{p}_LAYOUT must be 'cards' or 'list'.");
@@ -167,6 +233,12 @@ public sealed class BackendSettings
             Icon = r.Str(p + "_ICON", d.Icon),
             Actions = actions,
             DefaultAction = defaultAction,
+            SearchDelayMs = Math.Clamp(r.Int(p + "_SEARCH_DELAY_MS", 1000), 0, 10000),
+            TabKey = tabKey,
+            TabLabel = tabKey is null ? null : r.Localized(
+                p + "_LABEL",
+                tabKey switch { "tracks" => "Tracks", "albums" => "Albums", "artists" => "Artists", _ => char.ToUpperInvariant(tabKey[0]) + tabKey[1..] },
+                tabKey switch { "tracks" => "Skladby", "albums" => "Alba", "artists" => "Interpreti", _ => null }),
         };
     }
 }

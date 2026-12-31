@@ -86,7 +86,7 @@ public sealed class MediaQuerySettings
             AllowedUsers = new HashSet<string>(reader.List("ALLOWED_USERS"), StringComparer.OrdinalIgnoreCase),
             Timeout = TimeSpan.FromSeconds(Math.Clamp(reader.Int("TIMEOUT_SECONDS", 15), 1, 300)),
             Backends = backends,
-            Warnings = warnings,
+            Warnings = warnings.Distinct().ToList(),
             SourceFile = sourceFile,
             SourceFileExists = sourceFileExists,
             OverriddenValues = overridden ?? new Dictionary<string, string>(),
@@ -214,6 +214,29 @@ public sealed class MediaQuerySettings
         }
 
         public void Warn(string message) => _warnings.Add(message);
+
+        /// <summary>
+        /// Returns a reader where every key under <paramref name="from"/> also answers for the same key under
+        /// <paramref name="to"/>, e.g. MUSIC_TAB_ALBUMS_SEARCH_PATH wins over MUSIC_SEARCH_PATH. Prefixes without MEDIAQUERY_.
+        /// </summary>
+        public Reader Overlay(string from, string to)
+        {
+            var values = new Dictionary<string, string>(_values.Count, StringComparer.OrdinalIgnoreCase);
+            foreach (var (k, v) in _values)
+            {
+                values[k] = v;
+            }
+
+            foreach (var (k, v) in _values)
+            {
+                if (k.StartsWith(Prefix + from, StringComparison.OrdinalIgnoreCase))
+                {
+                    values[Prefix + to + k[(Prefix.Length + from.Length)..]] = v;
+                }
+            }
+
+            return new Reader(values, _warnings);
+        }
 
         private static string HeaderName(string raw)
             => string.Join('-', raw.Split('_', StringSplitOptions.RemoveEmptyEntries)
