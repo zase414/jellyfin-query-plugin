@@ -55,7 +55,14 @@
                     ['TIMEOUT_SECONDS', 'number', 'Timeout (seconds)', 'Časový limit (sekundy)', null, null, '15']
                 ];
 
-                function backendFields(isMusic) {
+                var DEFAULTS = {
+                    MUSIC: { types: 'music', icon: 'library_music', en: 'Find music', cs: 'Hledat hudbu', title: ['Music libraries', 'Hudební knihovny'] },
+                    MOVIES: { types: 'movies', icon: 'travel_explore', en: 'Find movies', cs: 'Hledat filmy', title: ['Movie libraries', 'Filmové knihovny'] },
+                    SERIES: { types: 'tvshows', icon: 'live_tv', en: 'Find series', cs: 'Hledat seriály', title: ['TV series libraries', 'Knihovny seriálů'] }
+                };
+
+                function backendFields(name) {
+                    var isMusic = name === 'MUSIC', d = DEFAULTS[name];
                     return [
                         ['ENABLED', 'bool', 'Enabled', 'Zapnuto', 'On automatically when a base URL is set.', 'Zapne se automaticky při vyplnění základní URL.', true],
                         ['BASE_URL', 'text', 'Base URL', 'Základní URL', 'Search and action paths are relative to it.', 'Cesty vyhledávání a akcí jsou relativní k ní.', 'https://api.example.com/', 'wide'],
@@ -76,12 +83,12 @@
                         ['MIN_QUERY_LENGTH', 'number', 'Minimum query length', 'Minimální délka dotazu', null, null, '2'],
                         ['MAX_RESULTS', 'number', 'Maximum results', 'Maximum výsledků', null, null, '50'],
                         ['LIVE_SEARCH', 'bool', 'Search while typing', 'Hledat při psaní', null, null, true],
-                        ['LIBRARY_TYPES', 'text', 'Library types', 'Typy knihoven', 'Where the button appears (Jellyfin collection types).', 'Kde se tlačítko zobrazí (typy kolekcí Jellyfinu).', isMusic ? 'music' : 'movies,tvshows'],
-                        ['ICON', 'text', 'Button icon', 'Ikona tlačítka', 'Material icon name.', 'Název ikony Material.', isMusic ? 'library_music' : 'travel_explore'],
-                        ['BUTTON_LABEL_EN', 'text', 'Button label (English)', 'Popisek tlačítka (anglicky)', null, null, isMusic ? 'Find music' : 'Find media'],
-                        ['BUTTON_LABEL_CS', 'text', 'Button label (Czech)', 'Popisek tlačítka (česky)', null, null, isMusic ? 'Hledat hudbu' : 'Hledat média'],
-                        ['TITLE_EN', 'text', 'Screen title (English)', 'Nadpis obrazovky (anglicky)', null, null, isMusic ? 'Find music' : 'Find media'],
-                        ['TITLE_CS', 'text', 'Screen title (Czech)', 'Nadpis obrazovky (česky)', null, null, isMusic ? 'Hledat hudbu' : 'Hledat média'],
+                        ['LIBRARY_TYPES', 'text', 'Library types', 'Typy knihoven', 'Where the button appears (Jellyfin collection types).', 'Kde se tlačítko zobrazí (typy kolekcí Jellyfinu).', d.types],
+                        ['ICON', 'text', 'Button icon', 'Ikona tlačítka', 'Material icon name.', 'Název ikony Material.', d.icon],
+                        ['BUTTON_LABEL_EN', 'text', 'Button label (English)', 'Popisek tlačítka (anglicky)', null, null, d.en],
+                        ['BUTTON_LABEL_CS', 'text', 'Button label (Czech)', 'Popisek tlačítka (česky)', null, null, d.cs],
+                        ['TITLE_EN', 'text', 'Screen title (English)', 'Nadpis obrazovky (anglicky)', null, null, d.en],
+                        ['TITLE_CS', 'text', 'Screen title (Czech)', 'Nadpis obrazovky (česky)', null, null, d.cs],
                         ['DEFAULT_ACTION', 'text', 'Primary action key', 'Klíč hlavní akce', 'Shown as the one-click button on results.', 'Zobrazí se jako tlačítko na jedno kliknutí.', '']
                     ];
                 }
@@ -106,7 +113,7 @@
 
                 // ---------------------------------------------------------------- helpers
                 var values = {};       // key -> value (dashboard settings)
-                var locked = {};       // key -> true when set in .env / environment
+                var locked = {};       // key -> value set in .env / environment (shown read-only, wins over the dashboard)
 
                 function esc(s) {
                     return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
@@ -115,7 +122,11 @@
                 }
 
                 function lockNote(key) {
-                    return locked[key] ? '<div class="fieldDescription mqLockNote">' + esc(L('Set in .env – overrides this field.', 'Nastaveno v .env – má přednost před tímto polem.')) + '</div>' : '';
+                    return isLocked(key) ? '<div class="fieldDescription mqLockNote">' + esc(L('Value from .env (' + key + ') – edit it there.', 'Hodnota z .env (' + key + ') – upravte ji tam.')) + '</div>' : '';
+                }
+
+                function isLocked(key) {
+                    return Object.prototype.hasOwnProperty.call(locked, key);
                 }
 
                 function headerKeysFor(prefix) {
@@ -130,11 +141,11 @@
 
                 function field(prefix, f, uid) {
                     var key = prefix + f[0], type = f[1], label = L(f[2], f[3]), help = f[4] ? L(f[4], f[5]) : null, ph = f[6];
-                    var isLocked = !!locked[key];
+                    var lockedField = isLocked(key);
                     var id = 'mq_' + uid + '_' + f[0];
-                    var dis = isLocked ? ' disabled' : '';
-                    var cls = (f[7] === 'wide' ? ' mqWide' : '') + (isLocked ? ' mqLocked' : '');
-                    var v = values[key];
+                    var dis = lockedField ? ' disabled' : '';
+                    var cls = (f[7] === 'wide' ? ' mqWide' : '') + (lockedField ? ' mqLocked' : '');
+                    var v = lockedField ? locked[key] : values[key];
                     var helpHtml = (help ? '<div class="fieldDescription">' + esc(help) + '</div>' : '') + lockNote(key);
 
                     if (type === 'bool') {
@@ -153,14 +164,16 @@
                     }
                     if (type === 'headers') {
                         var hk = headerKeysFor(prefix);
-                        var lockedAny = hk.some(function (k) { return locked[k]; });
-                        var text = hk.filter(function (k) { return values[k] != null && !locked[k]; }).map(function (k) {
-                            return headerName(k.slice((prefix + 'HEADER_').length)) + ': ' + values[k];
-                        }).join('\n');
-                        var lockedList = hk.filter(function (k) { return locked[k]; }).map(function (k) { return headerName(k.slice((prefix + 'HEADER_').length)); });
+                        var line = function (k, map) { return headerName(k.slice((prefix + 'HEADER_').length)) + ': ' + map[k]; };
+                        var text = hk.filter(function (k) { return values[k] != null && !isLocked(k); }).map(function (k) { return line(k, values); }).join('\n');
+                        var envLines = hk.filter(isLocked).filter(function (k, i, a) { return a.indexOf(k) === i; }).map(function (k) { return line(k, locked); });
                         return '<div class="inputContainer' + cls + '"><label class="textareaLabel" for="' + id + '">' + esc(label) + '</label>' +
                             '<textarea is="emby-textarea" id="' + id + '" rows="2" data-headers="' + prefix + '" placeholder="' + esc(ph) + '">' + esc(text) + '</textarea>' +
-                            helpHtml + (lockedAny ? '<div class="fieldDescription mqLockNote">' + esc(L('Set in .env: ', 'Nastaveno v .env: ') + lockedList.join(', ')) + '</div>' : '') + '</div>';
+                            helpHtml + (envLines.length
+                                ? '<label class="textareaLabel mqLocked" for="' + id + '_env">' + esc(L('Headers from .env', 'Hlavičky z .env')) + '</label>' +
+                                  '<textarea is="emby-textarea" id="' + id + '_env" rows="' + envLines.length + '" disabled>' + esc(envLines.join('\n')) + '</textarea>' +
+                                  '<div class="fieldDescription mqLockNote">' + esc(L('Edit them in .env; they win over headers of the same name above.', 'Upravte je v .env; mají přednost před stejnojmennými hlavičkami výše.')) + '</div>'
+                                : '') + '</div>';
                     }
                     if (type === 'textarea') {
                         return '<div class="inputContainer' + cls + '"><label class="textareaLabel" for="' + id + '">' + esc(label) + '</label>' +
@@ -170,36 +183,37 @@
                         '<input is="emby-input" id="' + id + '" type="' + (type === 'number' ? 'number' : 'text') + '" data-key="' + key + '" value="' + esc(v || '') + '" placeholder="' + esc(ph) + '"' + dis + '>' + helpHtml + '</div>';
                 }
 
-                function actionHtml(bp, key, uid) {
+                function actionHtml(bp, key, uid, listLocked) {
                     var prefix = bp + 'ACTION_' + key.toUpperCase() + '_';
                     return '<div class="mqAction" data-action-key="' + esc(key) + '">' +
                         '<div class="mqActionHeader"><h4>' + esc(L('Action', 'Akce')) + ': <code>' + esc(key) + '</code></h4>' +
-                        '<button is="paper-icon-button-light" type="button" class="paper-icon-button-light mqRemoveAction" title="' + esc(L('Remove', 'Odebrat')) + '"><span class="material-icons delete" aria-hidden="true"></span></button></div>' +
+                        (listLocked ? '' : '<button is="paper-icon-button-light" type="button" class="paper-icon-button-light mqRemoveAction" title="' + esc(L('Remove', 'Odebrat')) + '"><span class="material-icons delete" aria-hidden="true"></span></button>') + '</div>' +
                         '<div class="mqGrid">' + ACTION.map(function (f) { return field(prefix, f, uid + '_' + key); }).join('') + '</div></div>';
                 }
 
                 function backendHtml(name) {
                     var bp = P + name + '_';
-                    var isMusic = name === 'MUSIC';
                     var actionsKey = bp + 'ACTIONS';
-                    var actions = (values[actionsKey] || '').split(/[,;]/).map(function (s) { return s.trim().toLowerCase(); }).filter(Boolean);
+                    var listLocked = isLocked(actionsKey);
+                    var actions = ((listLocked ? locked[actionsKey] : values[actionsKey]) || '').split(/[,;]/).map(function (s) { return s.trim().toLowerCase(); }).filter(Boolean);
+                    var t = DEFAULTS[name].title;
                     return '<div class="verticalSection mqBackend" data-backend="' + name + '">' +
-                        '<h2 class="sectionTitle">' + esc(isMusic ? L('Music (songs)', 'Hudba (skladby)') : L('Media (movies, shows)', 'Média (filmy, seriály)')) + '</h2>' +
-                        '<div class="mqGrid">' + backendFields(isMusic).map(function (f) { return field(bp, f, name); }).join('') + '</div>' +
+                        '<h2 class="sectionTitle">' + esc(L(t[0], t[1])) + '</h2>' +
+                        '<div class="mqGrid">' + backendFields(name).map(function (f) { return field(bp, f, name); }).join('') + '</div>' +
                         '<h3 class="sectionTitle">' + esc(L('Actions', 'Akce')) + '</h3>' +
-                        (locked[actionsKey] ? '<div class="fieldDescription mqLockNote">' + esc(L('The action list is set in .env (', 'Seznam akcí je nastaven v .env (') + actionsKey + ').') + '</div>' : '') +
-                        '<div class="mqActions">' + actions.map(function (a) { return actionHtml(bp, a, name); }).join('') + '</div>' +
-                        '<div class="inputContainer" style="display:flex;gap:1em;align-items:flex-end">' +
+                        (listLocked ? '<div class="fieldDescription mqLockNote">' + esc(L('The action list comes from .env (' + actionsKey + '=' + locked[actionsKey] + ').', 'Seznam akcí je z .env (' + actionsKey + '=' + locked[actionsKey] + ').')) + '</div>' : '') +
+                        '<div class="mqActions">' + actions.map(function (a) { return actionHtml(bp, a, name, listLocked); }).join('') + '</div>' +
+                        (listLocked ? '' : '<div class="inputContainer" style="display:flex;gap:1em;align-items:flex-end">' +
                         '<div style="flex:1"><label class="inputLabel inputLabelUnfocused" for="mqNew_' + name + '">' + esc(L('New action key (letters and digits)', 'Klíč nové akce (písmena a číslice)')) + '</label>' +
                         '<input is="emby-input" id="mqNew_' + name + '" type="text" class="mqNewKey" placeholder="download"></div>' +
-                        '<button is="emby-button" type="button" class="raised emby-button mqAddAction"><span>' + esc(L('Add action', 'Přidat akci')) + '</span></button></div>' +
+                        '<button is="emby-button" type="button" class="raised emby-button mqAddAction"><span>' + esc(L('Add action', 'Přidat akci')) + '</span></button></div>') +
                         '</div>';
                 }
 
                 function render(status) {
                     page.querySelector('#mqIntro').textContent = L(
-                        'Settings saved here can be overridden by the .env file or by environment variables of the Jellyfin process; such fields are locked below. Changes apply immediately, no restart needed.',
-                        'Nastavení uložená zde lze přepsat souborem .env nebo proměnnými prostředí procesu Jellyfin; taková pole jsou níže uzamčena. Změny platí okamžitě, bez restartu.');
+                        'Each library kind (music, movies, TV series) has its own backend; its button appears next to Play All in matching libraries once its base URL is set. Values from the .env file or the environment of the Jellyfin process win: they are shown greyed out below. Changes apply immediately, no restart needed.',
+                        'Každý druh knihovny (hudba, filmy, seriály) má vlastní backend; jeho tlačítko se objeví vedle „Přehrát vše“ v odpovídajících knihovnách, jakmile je vyplněna základní URL. Hodnoty ze souboru .env nebo z prostředí procesu Jellyfin mají přednost: níže jsou zobrazeny šedě. Změny platí okamžitě, bez restartu.');
                     page.querySelector('#mqEnvPath').textContent = status.envFile;
                     page.querySelector('#mqEnvState').textContent = status.envFileExists ? L('(exists)', '(existuje)') : L('(not present)', '(neexistuje)');
                     page.querySelector('#mqSaveLabel').textContent = L('Save', 'Uložit');
@@ -209,7 +223,7 @@
                         }).join('') + '</div>' : '';
                     page.querySelector('#mqGeneral').innerHTML = '<h2 class="sectionTitle">' + esc(L('General', 'Obecné')) + '</h2><div class="mqGrid">' +
                         GENERAL.map(function (f) { return field(P, f, 'G'); }).join('') + '</div>';
-                    page.querySelector('#mqBackends').innerHTML = backendHtml('MUSIC') + backendHtml('MEDIA');
+                    page.querySelector('#mqBackends').innerHTML = backendHtml('MUSIC') + backendHtml('MOVIES') + backendHtml('SERIES');
                 }
 
                 // ---------------------------------------------------------------- collect & save
@@ -231,8 +245,10 @@
                         });
                     });
                     page.querySelectorAll('.mqBackend').forEach(function (b) {
+                        var actionsKey = P + b.getAttribute('data-backend') + '_ACTIONS';
+                        if (isLocked(actionsKey)) return;
                         var keys = Array.prototype.map.call(b.querySelectorAll('.mqAction'), function (a) { return a.getAttribute('data-action-key'); });
-                        if (keys.length) out[P + b.getAttribute('data-backend') + '_ACTIONS'] = keys.join(',');
+                        if (keys.length) out[actionsKey] = keys.join(',');
                     });
                     return out;
                 }
@@ -246,8 +262,9 @@
                         values = {};
                         (r[0].Entries || []).forEach(function (e) { values[e.Key.toUpperCase()] = e.Value; });
                         locked = {};
-                        (r[1].overriddenKeys || []).forEach(function (k) {
-                            locked[k.toUpperCase()] = true;
+                        var env = r[1].overridden || {};
+                        Object.keys(env).forEach(function (k) {
+                            locked[k.toUpperCase()] = env[k];
                         });
                         render(r[1]);
                         Dashboard.hideLoadingMsg();
@@ -286,7 +303,7 @@
                 function collectAll() {
                     var cur = collect();
                     Object.keys(values).forEach(function (k) {
-                        if (locked[k] && cur[k] == null) cur[k] = values[k];
+                        if (isLocked(k) && cur[k] == null) cur[k] = values[k];
                     });
                     return cur;
                 }

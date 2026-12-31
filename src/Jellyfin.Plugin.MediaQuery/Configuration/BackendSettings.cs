@@ -5,10 +5,10 @@ using System.Text.RegularExpressions;
 
 namespace Jellyfin.Plugin.MediaQuery.Configuration;
 
-/// <summary>One external REST API ("music" or "media").</summary>
+/// <summary>One external REST API: "music", "movies" or "series".</summary>
 public sealed class BackendSettings
 {
-    /// <summary>Gets the backend key: "music" or "media".</summary>
+    /// <summary>Gets the backend key: "music", "movies" or "series".</summary>
     public required string Key { get; init; }
 
     /// <summary>Gets the base URL; relative paths of the search / actions / images are resolved against it.</summary>
@@ -81,6 +81,7 @@ public sealed class BackendSettings
     {
         var p = key.ToUpperInvariant();
         var isMusic = key == "music";
+        var d = Defaults.For(key);
 
         var baseUrlRaw = r.Get(p + "_BASE_URL");
         if (!r.Bool(p + "_ENABLED", baseUrlRaw is not null))
@@ -159,15 +160,33 @@ public sealed class BackendSettings
             MaxResults = Math.Clamp(r.Int(p + "_MAX_RESULTS", 50), 1, 500),
             LiveSearch = r.Bool(p + "_LIVE_SEARCH", true),
             LibraryTypes = r.Get(p + "_LIBRARY_TYPES") is null
-                ? (isMusic ? new[] { "music" } : new[] { "movies", "tvshows" })
+                ? new[] { d.LibraryType }
                 : r.List(p + "_LIBRARY_TYPES").Select(t => t.ToLowerInvariant()).ToArray(),
-            ButtonLabel = r.Localized(p + "_BUTTON_LABEL", isMusic ? "Find music" : "Find media", isMusic ? "Hledat hudbu" : "Hledat média"),
-            Title = r.Localized(p + "_TITLE", isMusic ? "Find music" : "Find media", isMusic ? "Hledat hudbu" : "Hledat média"),
-            Icon = r.Str(p + "_ICON", isMusic ? "library_music" : "travel_explore"),
+            ButtonLabel = r.Localized(p + "_BUTTON_LABEL", d.LabelEn, d.LabelCs),
+            Title = r.Localized(p + "_TITLE", d.LabelEn, d.LabelCs),
+            Icon = r.Str(p + "_ICON", d.Icon),
             Actions = actions,
             DefaultAction = defaultAction,
         };
     }
+}
+
+/// <summary>Built-in defaults of one backend.</summary>
+/// <param name="LibraryType">Jellyfin collection type whose header shows the button.</param>
+/// <param name="LabelEn">English button label / screen title.</param>
+/// <param name="LabelCs">Czech button label / screen title.</param>
+/// <param name="Icon">Material icon.</param>
+public sealed record Defaults(string LibraryType, string LabelEn, string LabelCs, string Icon)
+{
+    /// <summary>Returns the defaults of a backend key.</summary>
+    /// <param name="key">"music", "movies" or "series".</param>
+    /// <returns>Defaults.</returns>
+    public static Defaults For(string key) => key switch
+    {
+        "music" => new("music", "Find music", "Hledat hudbu", "library_music"),
+        "series" => new("tvshows", "Find series", "Hledat seriály", "live_tv"),
+        _ => new("movies", "Find movies", "Hledat filmy", "travel_explore"),
+    };
 }
 
 /// <summary>A configurable action run on one result id.</summary>

@@ -89,7 +89,7 @@ public sealed class SettingsProvider
             }
         }
 
-        var overridden = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var overridden = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         if (exists)
         {
             try
@@ -97,7 +97,7 @@ public sealed class SettingsProvider
                 foreach (var (k, v) in EnvFile.Parse(File.ReadAllText(EnvFilePath)))
                 {
                     values[k] = v;
-                    overridden.Add(k.ToUpperInvariant());
+                    overridden[k.ToUpperInvariant()] = v;
                 }
             }
             catch (IOException ex)
@@ -115,7 +115,7 @@ public sealed class SettingsProvider
             if (e.Key is string k && k.StartsWith(MediaQuerySettings.Prefix, StringComparison.OrdinalIgnoreCase) && e.Value is string v)
             {
                 values[k] = v;
-                overridden.Add(k.ToUpperInvariant());
+                overridden[k.ToUpperInvariant()] = v;
             }
         }
 

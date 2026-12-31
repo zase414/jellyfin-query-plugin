@@ -91,7 +91,7 @@ public class MediaQueryController : ControllerBase
     }
 
     /// <summary>Searches a backend.</summary>
-    /// <param name="backend">"music" or "media".</param>
+    /// <param name="backend">"music", "movies" or "series".</param>
     /// <param name="query">Search text.</param>
     /// <param name="lang">UI language.</param>
     /// <param name="ct">Cancellation.</param>
@@ -130,7 +130,7 @@ public class MediaQueryController : ControllerBase
     }
 
     /// <summary>Runs an action on one or more result ids.</summary>
-    /// <param name="backend">"music" or "media".</param>
+    /// <param name="backend">"music", "movies" or "series".</param>
     /// <param name="actionKey">Action key.</param>
     /// <param name="request">Ids and UI language.</param>
     /// <param name="ct">Cancellation.</param>
@@ -223,7 +223,7 @@ public class MediaQueryController : ControllerBase
         return File(stream, contentType);
     }
 
-    /// <summary>Configuration overview for the dashboard page (admins only). Secrets are redacted.</summary>
+    /// <summary>Configuration overview for the dashboard page (admins only), including the values set in .env.</summary>
     /// <returns>Status.</returns>
     [HttpGet("Status")]
     [Authorize(Policy = Policies.RequiresElevation)]
@@ -236,6 +236,7 @@ public class MediaQueryController : ControllerBase
             envFile = _settings.EnvFilePath,
             envFileExists = s.SourceFileExists,
             overriddenKeys = s.OverriddenKeys,
+            overridden = s.OverriddenValues,
             enabled = s.Enabled,
             libraryButtons = s.LibraryButtons,
             adminOnly = s.AdminOnly,

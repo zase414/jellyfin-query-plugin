@@ -2,7 +2,7 @@
  * Media Query – Jellyfin web client integration.
  *
  * Injected into index.html by the plugin. It:
- *   1. adds "Find music" / "Find media" next to the library header's Play All button
+ *   1. adds "Find music" / "Find movies" / "Find series" next to the library header's Play All button
  *      (Modern layout: MUI toolbar; Legacy layout: icon button row),
  *   2. opens a full-screen search dialog built with the web client's own dialogHelper
  *      (history aware: Back / Esc / TV remote close it) and native markup (search field,
@@ -503,7 +503,7 @@
         }
 
         function fallbackIcon() {
-            return backend.key === 'music' ? 'audiotrack' : 'movie';
+            return { music: 'audiotrack', series: 'tv' }[backend.key] || 'movie';
         }
 
         function renderCards(items) {

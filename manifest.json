@@ -2,11 +2,19 @@
   {
     "guid": "6b0d3a52-3f7e-4f63-9a3e-2c8f2f1f6a11",
     "name": "Media Query",
-    "description": "Search external music and media REST APIs from the library header and run configurable actions on the results. Configured through a .env file.",
-    "overview": "Search external REST APIs for music and media",
+    "description": "Search external music, movie and TV series REST APIs from the library header and run configurable actions on the results. Configured in the dashboard or a .env file.",
+    "overview": "Search external REST APIs for music, movies and series",
     "owner": "zase414",
     "category": "General",
     "versions": [
+      {
+        "version": "1.2.0.0",
+        "changelog": "Separate backends for music, movie and TV series libraries (MEDIAQUERY_MEDIA_* is now MEDIAQUERY_MOVIES_* / MEDIAQUERY_SERIES_*). .env values are shown read-only in the settings page.",
+        "targetAbi": "12.4.0.0",
+        "sourceUrl": "https://github.com/zase414/jellyfin-query-plugin/releases/download/v1.2.0/media-query_1.2.0.0.zip",
+        "checksum": "3e80ab41b279237b7d4f6cbd0f4be930",
+        "timestamp": "2026-12-31T20:28:52Z"
+      },
       {
         "version": "1.1.0.0",
         "changelog": "Settings page in the dashboard; .env (now fully commented out by default) overrides it.",

@@ -11,8 +11,8 @@ public sealed class MediaQuerySettings
     /// <summary>Prefix of every configuration key.</summary>
     public const string Prefix = "MEDIAQUERY_";
 
-    /// <summary>Known backends, in display order. "music" for songs, "media" for movies / shows.</summary>
-    public static readonly IReadOnlyList<string> BackendKeys = new[] { "music", "media" };
+    /// <summary>Known backends, in display order: one per library kind (music, movies, TV series).</summary>
+    public static readonly IReadOnlyList<string> BackendKeys = new[] { "music", "movies", "series" };
 
     /// <summary>Gets a value indicating whether the plugin is enabled at all.</summary>
     public bool Enabled { get; init; } = true;
@@ -39,7 +39,10 @@ public sealed class MediaQuerySettings
     public string? SourceFile { get; init; }
 
     /// <summary>Gets the keys set by the .env file or the environment (they override the dashboard).</summary>
-    public IReadOnlyCollection<string> OverriddenKeys { get; init; } = Array.Empty<string>();
+    public IReadOnlyCollection<string> OverriddenKeys => OverriddenValues.Keys.ToArray();
+
+    /// <summary>Gets the values set by the .env file or the environment, by upper case key.</summary>
+    public IReadOnlyDictionary<string, string> OverriddenValues { get; init; } = new Dictionary<string, string>();
 
     /// <summary>Gets a value indicating whether the source file exists.</summary>
     public bool SourceFileExists { get; init; }
@@ -48,12 +51,17 @@ public sealed class MediaQuerySettings
     /// <param name="values">Raw values (keys are case insensitive).</param>
     /// <param name="sourceFile">Source file path, informational.</param>
     /// <param name="sourceFileExists">Whether the source file exists.</param>
-    /// <param name="overriddenKeys">Keys coming from the .env file / environment.</param>
+    /// <param name="overridden">Values coming from the .env file / environment.</param>
     /// <returns>Settings.</returns>
-    public static MediaQuerySettings FromValues(IReadOnlyDictionary<string, string> values, string? sourceFile, bool sourceFileExists, IReadOnlyCollection<string>? overriddenKeys = null)
+    public static MediaQuerySettings FromValues(IReadOnlyDictionary<string, string> values, string? sourceFile, bool sourceFileExists, IReadOnlyDictionary<string, string>? overridden = null)
     {
         var warnings = new List<string>();
         var reader = new Reader(values, warnings);
+
+        if (reader.Keys.Any(k => k.StartsWith("MEDIA_", StringComparison.Ordinal)))
+        {
+            warnings.Add($"{Prefix}MEDIA_* keys are no longer used: rename them to {Prefix}MOVIES_* and/or {Prefix}SERIES_*.");
+        }
 
         var backends = new Dictionary<string, BackendSettings>(StringComparer.OrdinalIgnoreCase);
         foreach (var key in BackendKeys)
@@ -63,6 +71,11 @@ public sealed class MediaQuerySettings
             {
                 backends[key] = backend;
             }
+        }
+
+        if (backends.Count == 0)
+        {
+            warnings.Add($"No backend is configured: set {Prefix}MUSIC_BASE_URL, {Prefix}MOVIES_BASE_URL or {Prefix}SERIES_BASE_URL. Library buttons appear only for configured backends.");
         }
 
         return new MediaQuerySettings
@@ -76,7 +89,7 @@ public sealed class MediaQuerySettings
             Warnings = warnings,
             SourceFile = sourceFile,
             SourceFileExists = sourceFileExists,
-            OverriddenKeys = overriddenKeys ?? Array.Empty<string>(),
+            OverriddenValues = overridden ?? new Dictionary<string, string>(),
         };
     }
 
