@@ -24,6 +24,7 @@ public sealed class SettingsProvider
     private MediaQuerySettings? _current;
     private DateTime _lastWrite;
     private DateTime _lastCheck;
+    private int _configVersion = -1;
 
     /// <summary>Initializes a new instance of the <see cref="SettingsProvider"/> class.</summary>
     /// <param name="paths">Application paths.</param>
@@ -55,9 +56,10 @@ public sealed class SettingsProvider
 
                 _lastCheck = now;
                 var lastWrite = File.Exists(EnvFilePath) ? File.GetLastWriteTimeUtc(EnvFilePath) : DateTime.MinValue;
-                if (_current is null || lastWrite != _lastWrite)
+                if (_current is null || lastWrite != _lastWrite || _configVersion != Plugin.ConfigurationVersion)
                 {
                     _lastWrite = lastWrite;
+                    _configVersion = Plugin.ConfigurationVersion;
                     _current = Load(lastWrite != DateTime.MinValue);
                 }
 
@@ -77,7 +79,17 @@ public sealed class SettingsProvider
 
     private MediaQuerySettings Load(bool exists)
     {
+        // Lowest precedence: dashboard settings. Then the .env file, then the process environment.
         var values = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var e in Plugin.Instance?.Configuration.Entries ?? Array.Empty<ConfigEntry>())
+        {
+            if (e?.Key is { Length: > 0 } k && k.StartsWith(MediaQuerySettings.Prefix, StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(e.Value))
+            {
+                values[k] = e.Value;
+            }
+        }
+
+        var overridden = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         if (exists)
         {
             try
@@ -85,6 +97,7 @@ public sealed class SettingsProvider
                 foreach (var (k, v) in EnvFile.Parse(File.ReadAllText(EnvFilePath)))
                 {
                     values[k] = v;
+                    overridden.Add(k.ToUpperInvariant());
                 }
             }
             catch (IOException ex)
@@ -102,10 +115,12 @@ public sealed class SettingsProvider
             if (e.Key is string k && k.StartsWith(MediaQuerySettings.Prefix, StringComparison.OrdinalIgnoreCase) && e.Value is string v)
             {
                 values[k] = v;
+                overridden.Add(k.ToUpperInvariant());
             }
         }
 
-        var settings = MediaQuerySettings.FromValues(values, EnvFilePath, exists);
+        overridden.Remove(EnvFileVariable);
+        var settings = MediaQuerySettings.FromValues(values, EnvFilePath, exists, overridden);
         _logger.LogInformation(
             "Media Query: configuration loaded from {Path} (exists: {Exists}); backends: {Backends}",
             EnvFilePath,

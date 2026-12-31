@@ -235,6 +235,7 @@ public class MediaQueryController : ControllerBase
         {
             envFile = _settings.EnvFilePath,
             envFileExists = s.SourceFileExists,
+            overriddenKeys = s.OverriddenKeys,
             enabled = s.Enabled,
             libraryButtons = s.LibraryButtons,
             adminOnly = s.AdminOnly,

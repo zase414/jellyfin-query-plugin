@@ -26,6 +26,9 @@ public class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages
         Instance = this;
     }
 
+    /// <summary>Gets a counter incremented whenever the dashboard settings are saved.</summary>
+    public static int ConfigurationVersion { get; private set; }
+
     /// <summary>Gets the running plugin instance.</summary>
     public static Plugin? Instance { get; private set; }
 
@@ -40,6 +43,13 @@ public class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages
         "Search external music and media REST APIs from the library header and run configurable actions on the results.";
 
     /// <inheritdoc />
+    public override void UpdateConfiguration(BasePluginConfiguration configuration)
+    {
+        base.UpdateConfiguration(configuration);
+        ConfigurationVersion++;
+    }
+
+    /// <inheritdoc />
     public IEnumerable<PluginPageInfo> GetPages()
     {
         yield return new PluginPageInfo
@@ -47,6 +57,8 @@ public class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages
             Name = "MediaQuery",
             DisplayName = "Media Query",
             EmbeddedResourcePath = "MediaQuery.configPage.html",
+            EnableInMainMenu = true,
+            MenuIcon = "travel_explore",
         };
     }
 }

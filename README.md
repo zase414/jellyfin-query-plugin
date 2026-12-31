@@ -6,7 +6,7 @@ configurable actions (download, request, queue, block, …) on the results.
 - A **Hledat hudbu / Find music** or **Hledat média / Find media** button next to *Play All* in the library header
 - A native-looking full-screen search with live results, an action menu, confirmations and notifications
 - Czech and English, following each user's Jellyfin display language
-- Everything configured in one `.env` file. API addresses and keys never reach the browser.
+- Configured in the dashboard or in a `.env` file (the file wins). API addresses and keys never reach the browser.
 
 Requires **Jellyfin 12.4** or later.
 
@@ -19,20 +19,22 @@ Requires **Jellyfin 12.4** or later.
    ```
 
 2. Go to **Dashboard → Plugins → Catalog** and install **Media Query**.
-3. Create the configuration file (see below), then restart Jellyfin.
+3. Restart Jellyfin, then configure it under **Dashboard → Plugins → Media Query**.
 
 ## Configuration
 
-Copy [`.env.example`](.env.example) to
+The simplest way is the settings page under **Dashboard → Plugins → Media Query**.
+
+You can also use a `.env` file. Any key set there **overrides the dashboard**, and the matching field
+is locked in the GUI. Copy [`.env.example`](.env.example) (every key is commented out) to
 
 ```
 <jellyfin config dir>/plugins/configurations/Jellyfin.Plugin.MediaQuery.env
 ```
 
-and edit it. Every key is documented in that file. Alternatively, point `MEDIAQUERY_ENV_FILE` at
+and uncomment what you need. Every key is documented in that file. Alternatively, point `MEDIAQUERY_ENV_FILE` at
 another path, or pass the variables to the Jellyfin process/container (e.g. `env_file:` in docker compose).
 Changes are picked up automatically; no restart is needed.
-**Dashboard → Plugins → Media Query** shows what was loaded (secrets hidden) and any warnings.
 
 There are two backends, `MUSIC` and `MEDIA`, configured with the same keys:
 

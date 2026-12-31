@@ -38,6 +38,9 @@ public sealed class MediaQuerySettings
     /// <summary>Gets the file the configuration was read from.</summary>
     public string? SourceFile { get; init; }
 
+    /// <summary>Gets the keys set by the .env file or the environment (they override the dashboard).</summary>
+    public IReadOnlyCollection<string> OverriddenKeys { get; init; } = Array.Empty<string>();
+
     /// <summary>Gets a value indicating whether the source file exists.</summary>
     public bool SourceFileExists { get; init; }
 
@@ -45,8 +48,9 @@ public sealed class MediaQuerySettings
     /// <param name="values">Raw values (keys are case insensitive).</param>
     /// <param name="sourceFile">Source file path, informational.</param>
     /// <param name="sourceFileExists">Whether the source file exists.</param>
+    /// <param name="overriddenKeys">Keys coming from the .env file / environment.</param>
     /// <returns>Settings.</returns>
-    public static MediaQuerySettings FromValues(IReadOnlyDictionary<string, string> values, string? sourceFile, bool sourceFileExists)
+    public static MediaQuerySettings FromValues(IReadOnlyDictionary<string, string> values, string? sourceFile, bool sourceFileExists, IReadOnlyCollection<string>? overriddenKeys = null)
     {
         var warnings = new List<string>();
         var reader = new Reader(values, warnings);
@@ -72,6 +76,7 @@ public sealed class MediaQuerySettings
             Warnings = warnings,
             SourceFile = sourceFile,
             SourceFileExists = sourceFileExists,
+            OverriddenKeys = overriddenKeys ?? Array.Empty<string>(),
         };
     }
 

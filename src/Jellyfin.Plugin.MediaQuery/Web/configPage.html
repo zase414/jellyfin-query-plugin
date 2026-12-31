@@ -5,59 +5,108 @@
     <title>Media Query</title>
 </head>
 <body>
-    <div id="MediaQueryConfigPage" data-role="page" class="page type-interior pluginConfigurationPage" data-require="emby-button">
+    <div id="MediaQueryConfigPage" data-role="page" class="page type-interior pluginConfigurationPage" data-require="emby-input,emby-button,emby-select,emby-checkbox,emby-textarea">
+        <style>
+            #MediaQueryConfigPage .mqBackend { margin-top: 2.5em; }
+            #MediaQueryConfigPage .mqAction { border-left: 3px solid var(--jf-palette-primary-main, #00a4dc); padding: 0.5em 0 0.5em 1em; margin: 1em 0 1.5em; }
+            #MediaQueryConfigPage .mqActionHeader { display: flex; align-items: center; justify-content: space-between; }
+            #MediaQueryConfigPage .mqActionHeader h4 { margin: 0; }
+            #MediaQueryConfigPage .mqGrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(17em, 1fr)); column-gap: 1.5em; }
+            #MediaQueryConfigPage .mqWide { grid-column: 1 / -1; }
+            #MediaQueryConfigPage .mqLocked .fieldDescription.mqLockNote { color: var(--jf-palette-primary-main, #00a4dc); }
+            #MediaQueryConfigPage textarea { font-family: monospace; }
+            #MediaQueryConfigPage details > summary { cursor: pointer; padding: 0.5em 0; font-size: 1.1em; }
+        </style>
         <div data-role="content">
             <div class="content-primary">
-                <div class="verticalSection">
-                    <div class="sectionTitleContainer flex align-items-center">
-                        <h2 class="sectionTitle" data-mq-i18n="title">Media Query</h2>
+                <form id="MediaQueryConfigForm">
+                    <div class="verticalSection">
+                        <h2 class="sectionTitle">Media Query</h2>
+                        <p class="fieldDescription" id="mqIntro"></p>
+                        <p class="fieldDescription"><code id="mqEnvPath"></code> <span id="mqEnvState"></span></p>
+                        <div id="mqWarnings"></div>
                     </div>
-                    <p class="fieldDescription" data-mq-i18n="intro">
-                        All settings live in a .env file (see .env.example in the plugin sources). The file is re-read
-                        automatically when it changes; no restart is needed. Environment variables of the Jellyfin process
-                        with the same names take precedence over the file.
-                    </p>
-                </div>
 
-                <div class="verticalSection">
-                    <h3 class="sectionTitle" data-mq-i18n="file">Configuration file</h3>
-                    <div class="paperList">
-                        <div class="listItem">
-                            <span class="material-icons listItemIcon listItemIcon-transparent description" aria-hidden="true"></span>
-                            <div class="listItemBody two-line">
-                                <div class="listItemBodyText"><code id="mqEnvPath">…</code></div>
-                                <div class="listItemBodyText secondary" id="mqEnvState"></div>
-                            </div>
-                        </div>
+                    <div class="verticalSection" id="mqGeneral"></div>
+                    <div id="mqBackends"></div>
+
+                    <div style="margin-top:2em">
+                        <button is="emby-button" type="submit" class="raised button-submit block emby-button"><span id="mqSaveLabel">Save</span></button>
                     </div>
-                    <div id="mqWarnings"></div>
-                    <button is="emby-button" type="button" class="raised button-submit emby-button" id="mqReload" style="margin-top:1em">
-                        <span data-mq-i18n="reload">Reload</span>
-                    </button>
-                </div>
-
-                <div id="mqBackends"></div>
+                </form>
             </div>
         </div>
 
         <script type="text/javascript">
             (function () {
+                var PLUGIN_ID = '6b0d3a52-3f7e-4f63-9a3e-2c8f2f1f6a11';
+                var P = 'MEDIAQUERY_';
                 var page = document.querySelector('#MediaQueryConfigPage');
                 var cs = (document.documentElement.lang || '').slice(0, 2) === 'cs';
-                var T = cs ? {
-                    title: 'Media Query', file: 'Konfigurační soubor', reload: 'Načíst znovu', found: 'Soubor existuje',
-                    missing: 'Soubor neexistuje – použijí se jen proměnné prostředí',
-                    intro: 'Veškeré nastavení je v souboru .env (viz .env.example ve zdrojích pluginu). Soubor se po změně načte automaticky, restart není potřeba. Proměnné prostředí procesu Jellyfin se stejným názvem mají přednost.',
-                    warnings: 'Upozornění', none: 'Žádný backend není nastaven.', actions: 'Akce', library: 'Knihovny',
-                    headers: 'Hlavičky', search: 'Vyhledávání', on: 'zapnuto', off: 'vypnuto', admin: 'jen správci', confirm: 'potvrzení',
-                    disabled: 'Plugin je vypnutý (MEDIAQUERY_ENABLED=false).'
-                } : {
-                    title: 'Media Query', file: 'Configuration file', reload: 'Reload', found: 'File exists',
-                    missing: 'File not found – only environment variables are used',
-                    intro: null, warnings: 'Warnings', none: 'No backend is configured.', actions: 'Actions', library: 'Libraries',
-                    headers: 'Headers', search: 'Search', on: 'on', off: 'off', admin: 'admins only', confirm: 'confirm',
-                    disabled: 'The plugin is disabled (MEDIAQUERY_ENABLED=false).'
-                };
+                function L(en, czech) { return cs ? czech : en; }
+
+                // ---------------------------------------------------------------- field definitions
+                // [key, type, label en, label cs, help en, help cs, placeholder/options]
+                var GENERAL = [
+                    ['ENABLED', 'bool', 'Enable Media Query', 'Zapnout Media Query', null, null, true],
+                    ['LIBRARY_BUTTONS', 'bool', 'Show buttons in the library header', 'Zobrazit tlačítka v záhlaví knihovny', null, null, true],
+                    ['ADMIN_ONLY', 'bool', 'Administrators only', 'Pouze správci', null, null, false],
+                    ['ALLOWED_USERS', 'text', 'Allowed users', 'Povolení uživatelé', 'Comma-separated user names. Empty = everybody.', 'Uživatelská jména oddělená čárkou. Prázdné = všichni.', ''],
+                    ['TIMEOUT_SECONDS', 'number', 'Timeout (seconds)', 'Časový limit (sekundy)', null, null, '15']
+                ];
+
+                function backendFields(isMusic) {
+                    return [
+                        ['ENABLED', 'bool', 'Enabled', 'Zapnuto', 'On automatically when a base URL is set.', 'Zapne se automaticky při vyplnění základní URL.', true],
+                        ['BASE_URL', 'text', 'Base URL', 'Základní URL', 'Search and action paths are relative to it.', 'Cesty vyhledávání a akcí jsou relativní k ní.', 'https://api.example.com/', 'wide'],
+                        ['HEADERS', 'headers', 'Headers', 'Hlavičky', 'One per line: Name: value. Sent with every request (search, actions, images).', 'Jedna na řádek: Název: hodnota. Posílají se se všemi požadavky.', 'Authorization: Bearer …', 'wide'],
+                        ['SEARCH_METHOD', 'select', 'Search method', 'Metoda vyhledávání', null, null, ['GET', 'POST', 'PUT']],
+                        ['SEARCH_PATH', 'text', 'Search path', 'Cesta vyhledávání', 'Placeholders: {query}, {limit}, {user}.', 'Zástupné symboly: {query}, {limit}, {user}.', 'search?q={query}'],
+                        ['SEARCH_BODY', 'textarea', 'Search body', 'Tělo vyhledávání', 'Only for POST/PUT.', 'Jen pro POST/PUT.', '{"query": "{query}"}', 'wide'],
+                        ['RESULTS_PATH', 'text', 'Results path', 'Cesta k výsledkům', 'Dot path to the result array in the JSON response. Empty = the response itself.', 'Tečková cesta k poli výsledků v JSON odpovědi. Prázdné = celá odpověď.', 'data.items'],
+                        ['FIELD_ID', 'text', 'Id field', 'Pole s id', 'Actions receive this value as {id}.', 'Akce dostanou tuto hodnotu jako {id}.', 'id'],
+                        ['FIELD_TITLE', 'text', 'Title', 'Název', 'Template over result fields, e.g. {title}.', 'Šablona z polí výsledku, např. {title}.', '{title}'],
+                        ['FIELD_SUBTITLE', 'text', 'Subtitle', 'Podtitul', null, null, isMusic ? '{artist.name} · {album}' : '{year}'],
+                        ['FIELD_ASIDE', 'text', 'Side text', 'Boční text', null, null, '{year}'],
+                        ['FIELD_OVERVIEW', 'text', 'Description', 'Popis', null, null, '{plot}'],
+                        ['FIELD_IMAGE', 'text', 'Image URL', 'URL obrázku', null, null, '{cover}'],
+                        ['IMAGE_PROXY', 'bool', 'Load images through Jellyfin', 'Načítat obrázky přes Jellyfin', 'Uses the headers above; avoids CORS / mixed content.', 'Použije hlavičky výše; řeší CORS a smíšený obsah.', false],
+                        ['LAYOUT', 'select', 'Layout', 'Rozvržení', null, null, isMusic ? ['list', 'cards'] : ['cards', 'list']],
+                        ['CARD_SHAPE', 'select', 'Card shape', 'Tvar karet', null, null, isMusic ? ['square', 'portrait', 'backdrop'] : ['portrait', 'square', 'backdrop']],
+                        ['MIN_QUERY_LENGTH', 'number', 'Minimum query length', 'Minimální délka dotazu', null, null, '2'],
+                        ['MAX_RESULTS', 'number', 'Maximum results', 'Maximum výsledků', null, null, '50'],
+                        ['LIVE_SEARCH', 'bool', 'Search while typing', 'Hledat při psaní', null, null, true],
+                        ['LIBRARY_TYPES', 'text', 'Library types', 'Typy knihoven', 'Where the button appears (Jellyfin collection types).', 'Kde se tlačítko zobrazí (typy kolekcí Jellyfinu).', isMusic ? 'music' : 'movies,tvshows'],
+                        ['ICON', 'text', 'Button icon', 'Ikona tlačítka', 'Material icon name.', 'Název ikony Material.', isMusic ? 'library_music' : 'travel_explore'],
+                        ['BUTTON_LABEL_EN', 'text', 'Button label (English)', 'Popisek tlačítka (anglicky)', null, null, isMusic ? 'Find music' : 'Find media'],
+                        ['BUTTON_LABEL_CS', 'text', 'Button label (Czech)', 'Popisek tlačítka (česky)', null, null, isMusic ? 'Hledat hudbu' : 'Hledat média'],
+                        ['TITLE_EN', 'text', 'Screen title (English)', 'Nadpis obrazovky (anglicky)', null, null, isMusic ? 'Find music' : 'Find media'],
+                        ['TITLE_CS', 'text', 'Screen title (Czech)', 'Nadpis obrazovky (česky)', null, null, isMusic ? 'Hledat hudbu' : 'Hledat média'],
+                        ['DEFAULT_ACTION', 'text', 'Primary action key', 'Klíč hlavní akce', 'Shown as the one-click button on results.', 'Zobrazí se jako tlačítko na jedno kliknutí.', '']
+                    ];
+                }
+
+                var ACTION = [
+                    ['LABEL_EN', 'text', 'Label (English)', 'Popisek (anglicky)', null, null, 'Download'],
+                    ['LABEL_CS', 'text', 'Label (Czech)', 'Popisek (česky)', null, null, 'Stáhnout'],
+                    ['ICON', 'text', 'Icon', 'Ikona', 'Material icon name.', 'Název ikony Material.', 'download'],
+                    ['METHOD', 'select', 'Method', 'Metoda', null, null, ['POST', 'GET', 'PUT', 'PATCH', 'DELETE']],
+                    ['PATH', 'text', 'Path', 'Cesta', 'Placeholders: {id}, {user}, any result field.', 'Zástupné symboly: {id}, {user}, libovolné pole výsledku.', 'items/{id}/download', 'wide'],
+                    ['BODY', 'textarea', 'Body', 'Tělo', null, null, '{"id": "{id}", "user": "{user}"}', 'wide'],
+                    ['CONTENT_TYPE', 'text', 'Content type', 'Typ obsahu', null, null, 'application/json'],
+                    ['HEADERS', 'headers', 'Extra headers', 'Další hlavičky', 'One per line: Name: value.', 'Jedna na řádek: Název: hodnota.', '', 'wide'],
+                    ['CONFIRM', 'bool', 'Ask for confirmation', 'Vyžádat potvrzení', null, null, false],
+                    ['CONFIRM_TEXT_EN', 'text', 'Confirmation text (English)', 'Text potvrzení (anglicky)', null, null, 'Really do this for “{title}”?'],
+                    ['CONFIRM_TEXT_CS', 'text', 'Confirmation text (Czech)', 'Text potvrzení (česky)', null, null, 'Opravdu provést pro „{title}“?'],
+                    ['SUCCESS_MESSAGE_EN', 'text', 'Success message (English)', 'Zpráva o úspěchu (anglicky)', null, null, 'Done: {title}'],
+                    ['SUCCESS_MESSAGE_CS', 'text', 'Success message (Czech)', 'Zpráva o úspěchu (česky)', null, null, 'Hotovo: {title}'],
+                    ['RESULT_MESSAGE_PATH', 'text', 'Message from response', 'Zpráva z odpovědi', 'Dot path in the JSON response, shown instead of the success message.', 'Tečková cesta v JSON odpovědi, zobrazí se místo zprávy o úspěchu.', 'message'],
+                    ['ADMIN_ONLY', 'bool', 'Administrators only', 'Pouze správci', null, null, false]
+                ];
+
+                // ---------------------------------------------------------------- helpers
+                var values = {};       // key -> value (dashboard settings)
+                var locked = {};       // key -> true when set in .env / environment
 
                 function esc(s) {
                     return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
@@ -65,59 +114,201 @@
                     });
                 }
 
-                function row(iconName, primary, secondary) {
-                    return '<div class="listItem"><span class="material-icons listItemIcon listItemIcon-transparent ' + iconName + '" aria-hidden="true"></span>' +
-                        '<div class="listItemBody two-line"><div class="listItemBodyText">' + primary + '</div>' +
-                        (secondary ? '<div class="listItemBodyText secondary">' + secondary + '</div>' : '') + '</div></div>';
+                function lockNote(key) {
+                    return locked[key] ? '<div class="fieldDescription mqLockNote">' + esc(L('Set in .env – overrides this field.', 'Nastaveno v .env – má přednost před tímto polem.')) + '</div>' : '';
+                }
+
+                function headerKeysFor(prefix) {
+                    return Object.keys(values).concat(Object.keys(locked)).filter(function (k) {
+                        return k.indexOf(prefix + 'HEADER_') === 0;
+                    });
+                }
+
+                function headerName(raw) {
+                    return raw.split('_').filter(Boolean).map(function (p) { return p.charAt(0) + p.slice(1).toLowerCase(); }).join('-');
+                }
+
+                function field(prefix, f, uid) {
+                    var key = prefix + f[0], type = f[1], label = L(f[2], f[3]), help = f[4] ? L(f[4], f[5]) : null, ph = f[6];
+                    var isLocked = !!locked[key];
+                    var id = 'mq_' + uid + '_' + f[0];
+                    var dis = isLocked ? ' disabled' : '';
+                    var cls = (f[7] === 'wide' ? ' mqWide' : '') + (isLocked ? ' mqLocked' : '');
+                    var v = values[key];
+                    var helpHtml = (help ? '<div class="fieldDescription">' + esc(help) + '</div>' : '') + lockNote(key);
+
+                    if (type === 'bool') {
+                        var checked = v == null ? ph : /^(1|true|yes|on)$/i.test(v);
+                        return '<div class="checkboxContainer checkboxContainer-withDescription' + cls + '"><label class="emby-checkbox-label">' +
+                            '<input type="checkbox" is="emby-checkbox" data-key="' + key + '" data-type="bool"' + (checked ? ' checked' : '') + dis + '>' +
+                            '<span>' + esc(label) + '</span></label>' + helpHtml + '</div>';
+                    }
+                    if (type === 'select') {
+                        return '<div class="selectContainer' + cls + '"><label class="selectLabel" for="' + id + '">' + esc(label) + '</label>' +
+                            '<select is="emby-select" id="' + id + '" data-key="' + key + '"' + dis + '>' +
+                            ph.map(function (o, i) {
+                                var sel = v ? v.toUpperCase() === o.toUpperCase() : i === 0;
+                                return '<option value="' + (i === 0 ? '' : o) + '"' + (sel ? ' selected' : '') + '>' + esc(o) + '</option>';
+                            }).join('') + '</select>' + helpHtml + '</div>';
+                    }
+                    if (type === 'headers') {
+                        var hk = headerKeysFor(prefix);
+                        var lockedAny = hk.some(function (k) { return locked[k]; });
+                        var text = hk.filter(function (k) { return values[k] != null && !locked[k]; }).map(function (k) {
+                            return headerName(k.slice((prefix + 'HEADER_').length)) + ': ' + values[k];
+                        }).join('\n');
+                        var lockedList = hk.filter(function (k) { return locked[k]; }).map(function (k) { return headerName(k.slice((prefix + 'HEADER_').length)); });
+                        return '<div class="inputContainer' + cls + '"><label class="textareaLabel" for="' + id + '">' + esc(label) + '</label>' +
+                            '<textarea is="emby-textarea" id="' + id + '" rows="2" data-headers="' + prefix + '" placeholder="' + esc(ph) + '">' + esc(text) + '</textarea>' +
+                            helpHtml + (lockedAny ? '<div class="fieldDescription mqLockNote">' + esc(L('Set in .env: ', 'Nastaveno v .env: ') + lockedList.join(', ')) + '</div>' : '') + '</div>';
+                    }
+                    if (type === 'textarea') {
+                        return '<div class="inputContainer' + cls + '"><label class="textareaLabel" for="' + id + '">' + esc(label) + '</label>' +
+                            '<textarea is="emby-textarea" id="' + id + '" rows="3" data-key="' + key + '" placeholder="' + esc(ph) + '"' + dis + '>' + esc(v || '') + '</textarea>' + helpHtml + '</div>';
+                    }
+                    return '<div class="inputContainer' + cls + '"><label class="inputLabel inputLabelUnfocused" for="' + id + '">' + esc(label) + '</label>' +
+                        '<input is="emby-input" id="' + id + '" type="' + (type === 'number' ? 'number' : 'text') + '" data-key="' + key + '" value="' + esc(v || '') + '" placeholder="' + esc(ph) + '"' + dis + '>' + helpHtml + '</div>';
+                }
+
+                function actionHtml(bp, key, uid) {
+                    var prefix = bp + 'ACTION_' + key.toUpperCase() + '_';
+                    return '<div class="mqAction" data-action-key="' + esc(key) + '">' +
+                        '<div class="mqActionHeader"><h4>' + esc(L('Action', 'Akce')) + ': <code>' + esc(key) + '</code></h4>' +
+                        '<button is="paper-icon-button-light" type="button" class="paper-icon-button-light mqRemoveAction" title="' + esc(L('Remove', 'Odebrat')) + '"><span class="material-icons delete" aria-hidden="true"></span></button></div>' +
+                        '<div class="mqGrid">' + ACTION.map(function (f) { return field(prefix, f, uid + '_' + key); }).join('') + '</div></div>';
+                }
+
+                function backendHtml(name) {
+                    var bp = P + name + '_';
+                    var isMusic = name === 'MUSIC';
+                    var actionsKey = bp + 'ACTIONS';
+                    var actions = (values[actionsKey] || '').split(/[,;]/).map(function (s) { return s.trim().toLowerCase(); }).filter(Boolean);
+                    return '<div class="verticalSection mqBackend" data-backend="' + name + '">' +
+                        '<h2 class="sectionTitle">' + esc(isMusic ? L('Music (songs)', 'Hudba (skladby)') : L('Media (movies, shows)', 'Média (filmy, seriály)')) + '</h2>' +
+                        '<div class="mqGrid">' + backendFields(isMusic).map(function (f) { return field(bp, f, name); }).join('') + '</div>' +
+                        '<h3 class="sectionTitle">' + esc(L('Actions', 'Akce')) + '</h3>' +
+                        (locked[actionsKey] ? '<div class="fieldDescription mqLockNote">' + esc(L('The action list is set in .env (', 'Seznam akcí je nastaven v .env (') + actionsKey + ').') + '</div>' : '') +
+                        '<div class="mqActions">' + actions.map(function (a) { return actionHtml(bp, a, name); }).join('') + '</div>' +
+                        '<div class="inputContainer" style="display:flex;gap:1em;align-items:flex-end">' +
+                        '<div style="flex:1"><label class="inputLabel inputLabelUnfocused" for="mqNew_' + name + '">' + esc(L('New action key (letters and digits)', 'Klíč nové akce (písmena a číslice)')) + '</label>' +
+                        '<input is="emby-input" id="mqNew_' + name + '" type="text" class="mqNewKey" placeholder="download"></div>' +
+                        '<button is="emby-button" type="button" class="raised emby-button mqAddAction"><span>' + esc(L('Add action', 'Přidat akci')) + '</span></button></div>' +
+                        '</div>';
+                }
+
+                function render(status) {
+                    page.querySelector('#mqIntro').textContent = L(
+                        'Settings saved here can be overridden by the .env file or by environment variables of the Jellyfin process; such fields are locked below. Changes apply immediately, no restart needed.',
+                        'Nastavení uložená zde lze přepsat souborem .env nebo proměnnými prostředí procesu Jellyfin; taková pole jsou níže uzamčena. Změny platí okamžitě, bez restartu.');
+                    page.querySelector('#mqEnvPath').textContent = status.envFile;
+                    page.querySelector('#mqEnvState').textContent = status.envFileExists ? L('(exists)', '(existuje)') : L('(not present)', '(neexistuje)');
+                    page.querySelector('#mqSaveLabel').textContent = L('Save', 'Uložit');
+                    page.querySelector('#mqWarnings').innerHTML = status.warnings.length
+                        ? '<div class="paperList">' + status.warnings.map(function (w) {
+                            return '<div class="listItem"><span class="material-icons listItemIcon listItemIcon-transparent warning" aria-hidden="true"></span><div class="listItemBody"><div class="listItemBodyText">' + esc(w) + '</div></div></div>';
+                        }).join('') + '</div>' : '';
+                    page.querySelector('#mqGeneral').innerHTML = '<h2 class="sectionTitle">' + esc(L('General', 'Obecné')) + '</h2><div class="mqGrid">' +
+                        GENERAL.map(function (f) { return field(P, f, 'G'); }).join('') + '</div>';
+                    page.querySelector('#mqBackends').innerHTML = backendHtml('MUSIC') + backendHtml('MEDIA');
+                }
+
+                // ---------------------------------------------------------------- collect & save
+                function collect() {
+                    var out = {};
+                    page.querySelectorAll('[data-key]').forEach(function (el) {
+                        if (el.disabled) return;
+                        var v = el.getAttribute('data-type') === 'bool' ? (el.checked ? 'true' : 'false') : el.value.trim();
+                        if (v !== '') out[el.getAttribute('data-key')] = v;
+                    });
+                    page.querySelectorAll('[data-headers]').forEach(function (el) {
+                        var prefix = el.getAttribute('data-headers');
+                        el.value.split('\n').forEach(function (line) {
+                            var i = line.indexOf(':');
+                            if (i <= 0) return;
+                            var name = line.slice(0, i).trim().toUpperCase().replace(/[^A-Z0-9]+/g, '_');
+                            var v = line.slice(i + 1).trim();
+                            if (name && v) out[prefix + 'HEADER_' + name] = v;
+                        });
+                    });
+                    page.querySelectorAll('.mqBackend').forEach(function (b) {
+                        var keys = Array.prototype.map.call(b.querySelectorAll('.mqAction'), function (a) { return a.getAttribute('data-action-key'); });
+                        if (keys.length) out[P + b.getAttribute('data-backend') + '_ACTIONS'] = keys.join(',');
+                    });
+                    return out;
                 }
 
                 function load() {
                     Dashboard.showLoadingMsg();
-                    ApiClient.ajax({ type: 'GET', url: ApiClient.getUrl('MediaQuery/Status'), dataType: 'json' }).then(function (s) {
-                        page.querySelectorAll('[data-mq-i18n]').forEach(function (el) {
-                            var v = T[el.getAttribute('data-mq-i18n')];
-                            if (v) el.textContent = v;
+                    Promise.all([
+                        ApiClient.getPluginConfiguration(PLUGIN_ID),
+                        ApiClient.ajax({ type: 'GET', url: ApiClient.getUrl('MediaQuery/Status'), dataType: 'json' })
+                    ]).then(function (r) {
+                        values = {};
+                        (r[0].Entries || []).forEach(function (e) { values[e.Key.toUpperCase()] = e.Value; });
+                        locked = {};
+                        (r[1].overriddenKeys || []).forEach(function (k) {
+                            locked[k.toUpperCase()] = true;
                         });
-                        page.querySelector('#mqEnvPath').textContent = s.envFile;
-                        page.querySelector('#mqEnvState').textContent = s.envFileExists ? T.found : T.missing;
-
-                        var w = '';
-                        if (!s.enabled) w += '<p>' + esc(T.disabled) + '</p>';
-                        if (s.warnings.length) {
-                            w += '<h3 class="sectionTitle">' + esc(T.warnings) + '</h3><div class="paperList">' +
-                                s.warnings.map(function (x) { return row('warning', esc(x)); }).join('') + '</div>';
-                        }
-                        page.querySelector('#mqWarnings').innerHTML = w;
-
-                        var html = '';
-                        if (!s.backends.length) html = '<p class="fieldDescription">' + esc(T.none) + '</p>';
-                        s.backends.forEach(function (b) {
-                            html += '<div class="verticalSection"><h3 class="sectionTitle">' + esc(b.key) + ' — <code>' + esc(b.baseUrl) + '</code></h3><div class="paperList">' +
-                                row('search', esc(T.search) + ': <code>' + esc(b.search.method + ' ' + b.search.path) + '</code>',
-                                    'results: <code>' + esc(b.resultsPath || '(root)') + '</code> · id: <code>' + esc(b.idPath) + '</code> · title: <code>' + esc(b.title) + '</code>' +
-                                    (b.subtitle ? ' · subtitle: <code>' + esc(b.subtitle) + '</code>' : '') +
-                                    (b.image ? ' · image: <code>' + esc(b.image) + '</code>' + (b.imageProxy ? ' (proxy)' : '') : '')) +
-                                row('vpn_key', esc(T.headers), b.headers.length ? b.headers.map(function (h) { return '<code>' + esc(h) + '</code>'; }).join(', ') + ' (values hidden)' : '—') +
-                                row('video_library', esc(T.library), esc(b.libraryTypes.join(', ')) + ' · layout: ' + esc(b.layout)) +
-                                b.actions.map(function (a) {
-                                    var flags = [];
-                                    if (a.confirm) flags.push(T.confirm);
-                                    if (a.adminOnly) flags.push(T.admin);
-                                    return row('bolt', esc(T.actions) + ': <b>' + esc(a.label || a.key) + '</b> <span class="secondary">(' + esc(a.key) + ')</span>',
-                                        '<code>' + esc(a.method + ' ' + a.path) + '</code>' + (flags.length ? ' · ' + esc(flags.join(', ')) : ''));
-                                }).join('') +
-                                '</div></div>';
-                        });
-                        page.querySelector('#mqBackends').innerHTML = html;
+                        render(r[1]);
                         Dashboard.hideLoadingMsg();
                     }, function () {
                         Dashboard.hideLoadingMsg();
-                        Dashboard.alert({ message: 'Media Query: cannot load status.' });
+                        Dashboard.alert({ message: 'Media Query: cannot load the configuration.' });
                     });
                 }
 
+                page.addEventListener('click', function (e) {
+                    var add = e.target.closest('.mqAddAction');
+                    if (add) {
+                        var b = add.closest('.mqBackend');
+                        var input = b.querySelector('.mqNewKey');
+                        var key = input.value.trim().toLowerCase();
+                        if (!/^[a-z0-9]+$/.test(key) || b.querySelector('[data-action-key="' + key + '"]')) {
+                            Dashboard.alert(L('Use a new key made of letters and digits.', 'Zadejte nový klíč z písmen a číslic.'));
+                            return;
+                        }
+                        // keep what was typed so far, then re-render with the new action
+                        values = Object.assign({}, collectAll(), {});
+                        var name = b.getAttribute('data-backend');
+                        var list = (values[P + name + '_ACTIONS'] || '').split(',').filter(Boolean);
+                        list.push(key);
+                        values[P + name + '_ACTIONS'] = list.join(',');
+                        b.outerHTML = backendHtml(name);
+                        return;
+                    }
+                    var rm = e.target.closest('.mqRemoveAction');
+                    if (rm) {
+                        rm.closest('.mqAction').remove();
+                    }
+                });
+
+                /** Current form values plus the locked ones' stored values (so re-rendering loses nothing). */
+                function collectAll() {
+                    var cur = collect();
+                    Object.keys(values).forEach(function (k) {
+                        if (locked[k] && cur[k] == null) cur[k] = values[k];
+                    });
+                    return cur;
+                }
+
+                page.querySelector('#MediaQueryConfigForm').addEventListener('submit', function (e) {
+                    e.preventDefault();
+                    Dashboard.showLoadingMsg();
+                    var data = collectAll();
+                    ApiClient.getPluginConfiguration(PLUGIN_ID).then(function (config) {
+                        config.Entries = Object.keys(data).map(function (k) { return { Key: k, Value: data[k] }; });
+                        return ApiClient.updatePluginConfiguration(PLUGIN_ID, config);
+                    }).then(function (result) {
+                        Dashboard.processPluginConfigurationUpdateResult(result);
+                        load();
+                    }, function () {
+                        Dashboard.hideLoadingMsg();
+                        Dashboard.alert({ message: 'Media Query: saving failed.' });
+                    });
+                    return false;
+                });
+
                 page.addEventListener('pageshow', load);
-                page.querySelector('#mqReload').addEventListener('click', load);
             })();
         </script>
     </div>

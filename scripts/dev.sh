@@ -34,12 +34,12 @@ cmd_build() {
   cat > "$ROOT/dist/plugin/meta.json" <<JSON
 {
   "category": "General",
-  "changelog": "Initial release",
+  "changelog": "Dashboard settings page; .env overrides it",
   "description": "Search external music and media REST APIs from the library header and run configurable actions on the results.",
   "guid": "6b0d3a52-3f7e-4f63-9a3e-2c8f2f1f6a11",
   "name": "Media Query",
   "overview": "Search external REST APIs for music and media",
-  "owner": "local",
+  "owner": "zase414",
   "targetAbi": "12.4.0.0",
   "timestamp": "$(date -u +%Y-%m-%dT%H:%M:%SZ)",
   "version": "$VERSION",

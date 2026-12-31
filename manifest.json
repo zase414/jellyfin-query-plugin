@@ -8,6 +8,14 @@
     "category": "General",
     "versions": [
       {
+        "version": "1.1.0.0",
+        "changelog": "Settings page in the dashboard; .env (now fully commented out by default) overrides it.",
+        "targetAbi": "12.4.0.0",
+        "sourceUrl": "https://github.com/zase414/jellyfin-query-plugin/releases/download/v1.1.0/media-query_1.1.0.0.zip",
+        "checksum": "eec656ea3ce61febbf50670db3f6b5c8",
+        "timestamp": "2026-12-31T18:12:40Z"
+      },
+      {
         "version": "1.0.0.0",
         "changelog": "Initial release.",
         "targetAbi": "12.4.0.0",
